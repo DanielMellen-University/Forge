@@ -77,7 +77,10 @@ Dependencies between tasks come from `deps` and from an input of one task matchi
 
 - `cmd/forge`: program entry point.
 - `internal/cli`: command line parsing, commands, and exit codes. Exit codes are 0 on success, 1 when a build file cannot be read or is invalid, and 2 for usage errors.
-- `internal/buildfile`: lexer, parser, syntax tree, validation, and path rules. Later graph, cache, and runner packages build on the syntax tree.
+- `internal/buildfile`: lexer, parser, syntax tree, validation, and path rules.
+- `internal/graph`: dependency graph, run order, and cycle reporting.
+- `internal/run`: runs task commands and decides which tasks are up to date.
+- `internal/state`: file and command hashes, and the saved build state in `.forge/state.json`.
 
 ## Dependency graph
 
@@ -111,3 +114,63 @@ Nothing runs when the tasks needed for a build contain a cycle.
 The build stops at the first command that fails or cannot be started. The error names the task, the command, and the exit status, and `forge` exits with 1.
 
 `forge order [task]` prints the same order without running anything. With no task and no default, it prints the order of every task.
+
+## Incremental builds
+
+`forge build` keeps a record of earlier successful runs in `.forge/state.json`, in the folder that holds the build file. The folder is created on the first build and should be ignored by version control.
+
+### State file
+
+```json
+{
+  "version": 1,
+  "tasks": {
+    "generate": {
+      "commands": "8c30...",
+      "inputs": { "src/version.txt": "e9dd...", "tools/gen/main.go": "6b3a..." },
+      "outputs": { "src/version_gen.go": "276a..." }
+    }
+  }
+}
+```
+
+- `commands` is a SHA-256 of the task's commands in order, with each argument stored with its length so different argument splits never collide.
+- `inputs` maps each declared input to the SHA-256 of its contents as they were just before the run.
+- `outputs` maps each declared output to the SHA-256 of its contents just after the run.
+
+Paths are stored cleaned and with `/` separators, so `./src/main.go` and `src/main.go` are the same entry and a state file means the same thing on Linux and Windows. Only contents are hashed, never modification times, so an edit made in the same second as the last build is still detected. A file that does not exist is recorded as `"missing"`. A declared input or output that is a directory is an error.
+
+The state is written to a temporary file in `.forge` and renamed into place after each task that runs successfully, so an interrupted build keeps the records of the tasks that finished. A task that fails is not recorded, and runs again next time.
+
+If the state file is missing, the build starts with an empty state. If it cannot be read, is not valid JSON, or has another version, `forge` prints a warning, starts with an empty state, and writes a new file, so a damaged state only costs one full rebuild.
+
+### Skip and rebuild rules
+
+The needed tasks are checked in run order. A task is up to date, and skipped, only when none of the following is true. Otherwise it runs. The checks are made in this order, and the first one that matches gives the reason:
+
+1. There is no saved record for the task.
+2. The task's commands differ from the saved command hash.
+3. The set of declared inputs differs from the saved set.
+4. A declared input is missing now but was present after the last run, or its contents differ from the saved hash.
+5. The set of declared outputs differs from the saved set.
+6. A declared output is missing now, or its contents differ from the saved hash.
+7. A dependency of the task, through `deps` or through an input it produces, ran in this build.
+
+The consequences for special cases:
+
+- A task with no outputs is skipped while its commands, inputs, and dependencies are unchanged. Its outputs are never checked.
+- A task with no inputs is skipped while its commands and outputs are unchanged and no dependency ran.
+- A task with neither inputs nor outputs runs once and is skipped afterwards until its commands change or a dependency runs.
+- A task with no commands follows the same rules. A grouping task with `deps` only runs again when one of its dependencies runs.
+- A declared input that is missing both now and at the last run has not changed, so it does not force a rebuild.
+- A declared output that the task does not create is missing after every run, so the task runs every time.
+- A dependency that was skipped does not make a task run. Adding a new `deps` entry therefore rebuilds the task only if the new dependency runs.
+
+Skipped tasks print `forge: <task> is up to date` instead of `forge: running <task>`. The reason for each decision is computed but not printed yet; the build report will show it.
+
+### Later items
+
+- Parallel runs will check and run independent tasks at the same time. State updates then need one writer, or a lock around the save.
+- The output cache will key stored outputs by the same input and command hashes, and can restore outputs that were deleted instead of rebuilding them.
+- Input patterns will expand to file lists before hashing, and the saved input set will then include every matched file.
+- The build report will use the reasons above to explain why each task ran or was skipped.
