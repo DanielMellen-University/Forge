@@ -24,7 +24,7 @@ const (
 //  1. no saved record
 //  2. the command hash differs
 //  3. the set of declared inputs differs
-//  4. a declared input is missing now, or its hash differs
+//  4. a declared input went missing, or its hash differs
 //  5. the set of declared outputs differs
 //  6. a declared output is missing now, or its hash differs
 //  7. a dependency ran in this build
