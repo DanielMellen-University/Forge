@@ -21,7 +21,8 @@ type Edge struct {
 }
 
 // Build creates the graph for a validated build file. Dependencies come
-// from deps lists.
+// from deps lists and from inputs
+// that are outputs of another task.
 func Build(f *buildfile.File) *Graph {
 	g := &Graph{file: f, deps: map[string][]Edge{}}
 	for _, t := range f.Tasks {
@@ -30,7 +31,38 @@ func Build(f *buildfile.File) *Graph {
 			g.deps[t.Name] = append(g.deps[t.Name], Edge{Dep: d.Text})
 		}
 	}
+	g.addImplicitEdges()
 	return g
+}
+
+// addImplicitEdges makes a task depend on the task that produces one of
+// its inputs, unless that dependency is already listed.
+func (g *Graph) addImplicitEdges() {
+	producer := map[string]string{}
+	for _, t := range g.file.Tasks {
+		for _, o := range t.Outputs {
+			producer[buildfile.CleanPath(o.Text)] = t.Name
+		}
+	}
+	for _, t := range g.file.Tasks {
+		for _, in := range t.Inputs {
+			key := buildfile.CleanPath(in.Text)
+			p, ok := producer[key]
+			if !ok || p == t.Name || g.hasDep(t.Name, p) {
+				continue
+			}
+			g.deps[t.Name] = append(g.deps[t.Name], Edge{Dep: p, Input: key})
+		}
+	}
+}
+
+func (g *Graph) hasDep(task, dep string) bool {
+	for _, e := range g.deps[task] {
+		if e.Dep == dep {
+			return true
+		}
+	}
+	return false
 }
 
 // Tasks returns the task names in build file order.
