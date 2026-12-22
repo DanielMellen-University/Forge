@@ -2,7 +2,7 @@
 
 Forge is a small build system written in Go. A project describes its build in a `forge.build` file as a list of tasks, each with inputs, outputs, and commands.
 
-Forge is early in development. It can check and list build files, and build tasks in dependency order.
+Forge is early in development. It can check and list build files, and build tasks in dependency order, skipping tasks that are already up to date.
 
 ## Install
 
@@ -91,6 +91,26 @@ forge.build: dependency cycle: app -> gen -> app
 ```
 
 If a command fails, the build stops and names the task and the command.
+
+### Incremental builds
+
+After a successful build, running `forge build` again skips tasks that are up to date:
+
+```
+forge: generate is up to date
+forge: hello is up to date
+forge: hello done
+```
+
+Forge records each task after it runs successfully in `.forge/state.json`, next to the build file. Add `.forge/` to your `.gitignore`. A task runs again when any of these is true:
+
+- it has not run successfully before
+- its commands changed
+- its list of inputs changed, or an input's contents changed
+- its list of outputs changed, or an output is missing or its contents changed
+- a task it depends on ran in this build
+
+Files are compared by their contents, not by modification time. A task with no outputs is skipped while its inputs and commands are unchanged, and a task with no inputs is skipped while its outputs and commands are unchanged. If the state file is missing or damaged, every needed task runs once and a new state file is written. [DESIGN.md](DESIGN.md) lists the exact rules.
 
 ## Build files
 
