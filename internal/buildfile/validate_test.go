@@ -1,0 +1,36 @@
+package buildfile
+
+import (
+	"strings"
+	"testing"
+)
+
+func check(t *testing.T, src string) []string {
+	t.Helper()
+	f, err := Parse("t.build", []byte(src))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	var msgs []string
+	for _, e := range Validate(f) {
+		msgs = append(msgs, e.Error())
+	}
+	return msgs
+}
+
+func wantErrors(t *testing.T, src string, want ...string) {
+	t.Helper()
+	got := check(t, src)
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("source %q:\n got %q\nwant %q", src, got, want)
+	}
+}
+
+func TestValidateDuplicateTask(t *testing.T) {
+	wantErrors(t, "task app {\n}\ntask lib {\n}\ntask app {\n}\n",
+		`t.build:5:6: task "app" is defined more than once (first at line 1)`)
+}
+
+func TestValidateUniqueTasks(t *testing.T) {
+	wantErrors(t, "task app {\n}\ntask lib {\n}\n")
+}
