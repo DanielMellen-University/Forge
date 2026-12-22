@@ -39,6 +39,7 @@ func (r *Runner) Task(t *buildfile.Task) error {
 		for i, a := range c.Args {
 			args[i] = a.Text
 		}
+		fmt.Fprintf(r.Stderr, "  %s\n", quoteArgs(args))
 		if err := r.command(args); err != nil {
 			return &TaskError{Task: t.Name, Command: args, Err: err}
 		}
