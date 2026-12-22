@@ -20,6 +20,7 @@ Usage:
 
 Commands:
   help       Show this help
+  check      Check the build file for errors
   list       List the tasks in the build file
   version    Show the forge version
 `
@@ -37,6 +38,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return ExitOK
+	case "check":
+		return runCheck(args[1:], stdout, stderr)
 	case "list":
 		return runList(args[1:], stdout, stderr)
 	case "version", "--version":
