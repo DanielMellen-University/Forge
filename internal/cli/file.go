@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/DanielMellen-University/Forge/internal/buildfile"
 )
@@ -31,4 +32,32 @@ func parseFlags(fs *flag.FlagSet, args []string, stderr io.Writer) (done bool, c
 		return true, ExitUsage
 	}
 	return false, ExitOK
+}
+
+// parseFlagsAnywhere parses flags that appear before or after positional
+// arguments, and returns the positional arguments in order. Only -f and
+// -h are accepted, with or without a following value.
+func parseFlagsAnywhere(fs *flag.FlagSet, args []string, stderr io.Writer) (rest []string, done bool, code int) {
+	var flags []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			rest = append(rest, args[i+1:]...)
+			break
+		}
+		if len(a) < 2 || a[0] != '-' {
+			rest = append(rest, a)
+			continue
+		}
+		flags = append(flags, a)
+		name := strings.TrimLeft(a, "-")
+		if !strings.Contains(name, "=") && (name == "f" || name == "file") && i+1 < len(args) {
+			i++
+			flags = append(flags, args[i])
+		}
+	}
+	if done, code := parseFlags(fs, flags, stderr); done {
+		return nil, true, code
+	}
+	return rest, false, ExitOK
 }

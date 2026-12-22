@@ -1,0 +1,73 @@
+// Package run executes task commands.
+package run
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+
+	"github.com/DanielMellen-University/Forge/internal/buildfile"
+)
+
+// Runner executes commands in a working directory.
+type Runner struct {
+	Dir    string
+	Stdout io.Writer
+	Stderr io.Writer
+}
+
+// TaskError says which task failed and why.
+type TaskError struct {
+	Task    string
+	Command []string
+	Err     error
+}
+
+func (e *TaskError) Error() string {
+	return fmt.Sprintf("task %q failed: %s: %v", e.Task, quoteArgs(e.Command), e.Err)
+}
+
+func (e *TaskError) Unwrap() error { return e.Err }
+
+// Task runs the commands of t in order and stops at the first failure.
+func (r *Runner) Task(t *buildfile.Task) error {
+	for _, c := range t.Commands {
+		args := make([]string, len(c.Args))
+		for i, a := range c.Args {
+			args[i] = a.Text
+		}
+		fmt.Fprintf(r.Stderr, "  %s\n", quoteArgs(args))
+		if err := r.command(args); err != nil {
+			return &TaskError{Task: t.Name, Command: args, Err: err}
+		}
+	}
+	return nil
+}
+
+func (r *Runner) command(args []string) error {
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Dir = r.Dir
+	cmd.Stdout = r.Stdout
+	cmd.Stderr = r.Stderr
+	cmd.Stdin = os.Stdin
+	err := cmd.Run()
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		return fmt.Errorf("exit status %d", exitErr.ExitCode())
+	}
+	return err
+}
+
+func quoteArgs(args []string) string {
+	out := make([]string, len(args))
+	for i, a := range args {
+		if a == "" || strings.ContainsAny(a, " \t\"") {
+			a = "\"" + a + "\""
+		}
+		out[i] = a
+	}
+	return strings.Join(out, " ")
+}

@@ -32,7 +32,29 @@ jobs:
       - name: Test
         run: go test ./...
       - name: Build
-        run: go build ./...
+        run: go build -o bin/forge.exe ./cmd/forge
+      - name: Build the example
+        shell: bash
+        run: |
+          forge="$PWD/bin/forge.exe"
+          cd examples/hello
+          "$forge" order
+          "$forge" build
+          test -f bin/hello || test -f bin/hello.exe
+          ./bin/hello
+      - name: Report a cycle
+        shell: bash
+        run: |
+          forge="$PWD/bin/forge.exe"
+          mkdir cycle
+          cd cycle
+          printf 'default a\ntask a { deps = [b] }\ntask b { deps = [a] }\n' > forge.build
+          if "$forge" build; then
+            echo "cycle was not reported"
+            exit 1
+          fi
+          "$forge" order > order.txt 2>&1 || true
+          grep -q "dependency cycle: a -> b -> a" order.txt
       - name: Check the example
         shell: bash
         run: |

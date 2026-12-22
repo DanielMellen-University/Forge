@@ -3,7 +3,7 @@
 Forge is a build system written in Go. Each item is one PR with at least 20 small commits that each build and pass tests, merged with a normal merge after review and green CI on Linux and Windows.
 
 1. **Repository setup, CI, and build file format (done).** Go module, command line skeleton, CI on Linux and Windows, and a build file format listing tasks, inputs, outputs, and commands. Done when `forge check` and `forge list` load a `forge.build` file, report errors with file, line, and column, and CI passes on ubuntu and windows.
-2. **Dependency graph.** Build the graph from `deps` and from inputs that match another task's outputs, find a correct run order, and report cycles with the tasks involved.
+2. **Dependency graph (done).** Build the graph from `deps` and from inputs that match another task's outputs, find a correct run order, and report cycles with the tasks involved.
 3. **Rebuild on changed inputs.** Record input state after each run and skip tasks whose inputs and outputs are unchanged.
 4. **Parallel runs.** Run independent tasks at the same time, with a concurrency setting.
 5. **Output cache.** Store task outputs by a content key of inputs and commands, and restore them even after the outputs are deleted.
