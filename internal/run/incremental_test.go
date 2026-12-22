@@ -378,3 +378,47 @@ func TestOutputNeverCreatedRunsEveryTime(t *testing.T) {
 	p.wantRan("a", "a")
 	p.wantRan("a", "a")
 }
+func TestNestedPathsAndCleanedSpellings(t *testing.T) {
+	src := "default a\n" +
+		"task a {\n  inputs = [\"./src/deep/in.txt\"]\n  outputs = [\"out/deep/o.txt\"]\n  command = [" + helper("copy", "src/deep/in.txt", "out/deep/o.txt") + "]\n}\n"
+	p := newProject(t, src)
+	p.write("src/deep/in.txt", "1")
+	p.wantRan("a", "a")
+	p.wantRan("a")
+	st := p.read(".forge/state.json")
+	if !strings.Contains(st, `"src/deep/in.txt"`) || !strings.Contains(st, `"out/deep/o.txt"`) || strings.Contains(st, "\\\\") {
+		t.Fatalf("state %s", st)
+	}
+	// The same files spelled differently are the same inputs.
+	p.writeBuild(strings.Replace(src, "./src/deep/in.txt", "src//deep/in.txt", 1))
+	p.wantRan("a")
+	p.write("src/deep/in.txt", "2")
+	p.wantRan("a", "a")
+}
+
+func TestStateFromOtherPlatformReadsTheSame(t *testing.T) {
+	p := chainProject(t)
+	p.wantRan("app", "gen", "app")
+	st := p.read(".forge/state.json")
+	// Rewrite the state with CRLF line endings, as a file copied from
+	// a Windows checkout with different settings could have.
+	p.write(".forge/state.json", strings.ReplaceAll(st, "\n", "\r\n"))
+	p.wantRan("app")
+}
+
+func TestDirectoryInputIsAnError(t *testing.T) {
+	src := "default a\n" +
+		"task a {\n  inputs = [\"src\"]\n  command = [" + helper("echo", "a") + "]\n}\n"
+	p := newProject(t, src)
+	p.write("src/x.txt", "1")
+	f, err := buildfile.Read(filepath.Join(p.dir, "forge.build"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	r := &Runner{Dir: p.dir, Stdout: &out, Stderr: &errb}
+	_, err = r.Build(f, "a")
+	if err == nil || !strings.Contains(err.Error(), `task "a": src: is a directory`) {
+		t.Fatalf("err %v", err)
+	}
+}
