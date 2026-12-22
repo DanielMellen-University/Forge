@@ -133,3 +133,38 @@ func TestBuildRunsRelativeToBuildFile(t *testing.T) {
 		t.Fatalf("log %q", got)
 	}
 }
+
+func TestOrderPrintsRunOrder(t *testing.T) {
+	dir := writeBuild(t, "default app\ntask app { deps = [gen] }\ntask gen {}\ntask other {}\n")
+	code, out, errb := run(t, dir, "order")
+	if code != ExitOK || out != "gen\napp\n" {
+		t.Fatalf("code %d, out %q, stderr %q", code, out, errb)
+	}
+}
+
+func TestOrderAllTasksWithoutDefault(t *testing.T) {
+	dir := writeBuild(t, "task b { deps = [a] }\ntask a {}\n")
+	code, out, _ := run(t, dir, "order")
+	if code != ExitOK || out != "a\nb\n" {
+		t.Fatalf("code %d, out %q", code, out)
+	}
+}
+
+func TestOrderReportsCycle(t *testing.T) {
+	dir := writeBuild(t, "task x { deps = [y] }\ntask y { deps = [x] }\n")
+	code, out, errb := run(t, dir, "order")
+	if code != ExitError || out != "" || errb != "forge.build: dependency cycle: x -> y -> x\n" {
+		t.Fatalf("code %d, out %q, stderr %q", code, out, errb)
+	}
+}
+
+func TestOrderDoesNotRunCommands(t *testing.T) {
+	dir := writeBuild(t, "default a\ntask a {\n  command = ["+helper("append", "log.txt", "a")+"]\n}\n")
+	code, out, _ := run(t, dir, "order")
+	if code != ExitOK || out != "a\n" {
+		t.Fatalf("code %d, out %q", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "log.txt")); err == nil {
+		t.Fatal("order ran a command")
+	}
+}
