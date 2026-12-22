@@ -77,7 +77,10 @@ Dependencies between tasks come from `deps` and from an input of one task matchi
 
 - `cmd/forge`: program entry point.
 - `internal/cli`: command line parsing, commands, and exit codes. Exit codes are 0 on success, 1 when a build file cannot be read or is invalid, and 2 for usage errors.
-- `internal/buildfile`: lexer, parser, syntax tree, validation, and path rules. Later graph, cache, and runner packages build on the syntax tree.
+- `internal/buildfile`: lexer, parser, syntax tree, validation, and path rules.
+- `internal/graph`: dependency graph, run order, and cycle reporting.
+- `internal/run`: runs task commands and decides which tasks are up to date.
+- `internal/state`: file and command hashes, and the saved build state in `.forge/state.json`.
 
 ## Dependency graph
 
