@@ -122,3 +122,71 @@ func TestSecondBuildSkipsUpToDateTasks(t *testing.T) {
 		t.Fatalf("log %q", log)
 	}
 }
+func TestInputEditRebuildsTaskAndDownstream(t *testing.T) {
+	p := chainProject(t)
+	p.wantRan("app", "gen", "app")
+	p.write("version.txt", "2")
+	p.wantRan("app", "gen", "app")
+	if got := p.read("bin/app"); got != "2" {
+		t.Fatalf("bin/app %q", got)
+	}
+	p.wantRan("app")
+}
+
+func TestDownstreamInputEditRebuildsOnlyDownstream(t *testing.T) {
+	p := chainProject(t)
+	p.wantRan("app", "gen", "app")
+	p.write("main.txt", "changed")
+	p.wantRan("app", "app")
+}
+
+func TestSameSecondEditRebuilds(t *testing.T) {
+	p := chainProject(t)
+	p.wantRan("app", "gen", "app")
+	full := filepath.Join(p.dir, "main.txt")
+	info, err := os.Stat(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Same length and same modification time, different content.
+	p.write("main.txt", "MAIN")
+	if err := os.Chtimes(full, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	p.wantRan("app", "app")
+}
+
+func TestMissingOutputRebuilds(t *testing.T) {
+	p := chainProject(t)
+	p.wantRan("app", "gen", "app")
+	p.remove("gen/v.txt")
+	// gen rebuilds its missing output, so app rebuilds after it.
+	p.wantRan("app", "gen", "app")
+	if got := p.read("gen/v.txt"); got != "1" {
+		t.Fatalf("gen/v.txt %q", got)
+	}
+}
+
+func TestMissingLeafOutputRebuilds(t *testing.T) {
+	p := chainProject(t)
+	p.wantRan("app", "gen", "app")
+	p.remove("bin/app")
+	p.wantRan("app", "app")
+}
+
+func TestModifiedOutputRebuilds(t *testing.T) {
+	p := chainProject(t)
+	p.wantRan("app", "gen", "app")
+	p.write("bin/app", "edited by hand")
+	p.wantRan("app", "app")
+	if got := p.read("bin/app"); got != "1" {
+		t.Fatalf("bin/app %q", got)
+	}
+}
+
+func TestModifiedUpstreamOutputRebuildsDownstream(t *testing.T) {
+	p := chainProject(t)
+	p.wantRan("app", "gen", "app")
+	p.write("gen/v.txt", "edited")
+	p.wantRan("app", "gen", "app")
+}
