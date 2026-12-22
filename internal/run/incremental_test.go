@@ -310,3 +310,71 @@ func TestStateSavedForTasksBeforeFailure(t *testing.T) {
 		t.Fatalf("ran %v, log %q", ran, errb.String())
 	}
 }
+func TestTaskWithoutOutputsSkippedUntilInputChanges(t *testing.T) {
+	src := "default test\n" +
+		"task test {\n  inputs = [\"main.txt\"]\n  command = [" + helper("append", "log.txt", "test") + "]\n}\n"
+	p := newProject(t, src)
+	p.write("main.txt", "1")
+	p.wantRan("test", "test")
+	p.wantRan("test")
+	p.write("main.txt", "2")
+	p.wantRan("test", "test")
+	if got := p.read("log.txt"); got != "test\ntest\n" {
+		t.Fatalf("log %q", got)
+	}
+}
+
+func TestTaskWithoutInputsSkippedUntilCommandChanges(t *testing.T) {
+	src := "default stamp\n" +
+		"task stamp {\n  outputs = [\"stamp.txt\"]\n  command = [" + helper("append", "stamp.txt", "x") + "]\n}\n"
+	p := newProject(t, src)
+	p.wantRan("stamp", "stamp")
+	p.wantRan("stamp")
+	p.writeBuild(strings.Replace(src, "\"x\"]", "\"y\"]", 1))
+	p.wantRan("stamp", "stamp")
+}
+
+func TestTaskWithoutInputsOrOutputsRunsOnce(t *testing.T) {
+	src := "default hello\n" +
+		"task hello {\n  command = [" + helper("append", "log.txt", "hello") + "]\n}\n"
+	p := newProject(t, src)
+	p.wantRan("hello", "hello")
+	p.wantRan("hello")
+	p.wantRan("hello")
+	if got := p.read("log.txt"); got != "hello\n" {
+		t.Fatalf("log %q", got)
+	}
+}
+
+func TestTaskWithoutCommands(t *testing.T) {
+	src := "default all\n" +
+		"task a {\n  inputs = [\"a.txt\"]\n  command = [" + helper("append", "log.txt", "a") + "]\n}\n" +
+		"task all {\n  deps = [a]\n}\n"
+	p := newProject(t, src)
+	p.write("a.txt", "1")
+	p.wantRan("all", "a", "all")
+	p.wantRan("all")
+	p.write("a.txt", "2")
+	p.wantRan("all", "a", "all")
+}
+
+func TestMissingInputDoesNotForceRebuild(t *testing.T) {
+	src := "default a\n" +
+		"task a {\n  inputs = [\"optional.txt\"]\n  outputs = [\"out.txt\"]\n  command = [" + helper("append", "out.txt", "a") + "]\n}\n"
+	p := newProject(t, src)
+	p.wantRan("a", "a")
+	p.wantRan("a")
+	p.write("optional.txt", "now here")
+	p.wantRan("a", "a")
+	p.wantRan("a")
+	p.remove("optional.txt")
+	p.wantRan("a", "a")
+}
+
+func TestOutputNeverCreatedRunsEveryTime(t *testing.T) {
+	src := "default a\n" +
+		"task a {\n  outputs = [\"never.txt\"]\n  command = [" + helper("append", "log.txt", "a") + "]\n}\n"
+	p := newProject(t, src)
+	p.wantRan("a", "a")
+	p.wantRan("a", "a")
+}
