@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/DanielMellen-University/Forge/internal/buildfile"
@@ -49,5 +50,35 @@ func TestBuildNoSelfEdgeFromOwnOutput(t *testing.T) {
 	g := Build(load(t, "task a {\n inputs = [\"log.txt\"]\n outputs = [\"log.txt\"]\n}\n"))
 	if d := g.Deps("a"); len(d) != 0 {
 		t.Fatalf("task should not depend on itself through its own output: %+v", d)
+	}
+}
+
+func order(t *testing.T, src string) string {
+	t.Helper()
+	o, err := Build(load(t, src)).Order()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(o, " ")
+}
+
+func TestOrderRespectsDeps(t *testing.T) {
+	got := order(t, "task app { deps = [gen] }\ntask gen {}\ntask test { deps = [app] }\n")
+	if got != "gen app test" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestOrderKeepsFileOrderWhenIndependent(t *testing.T) {
+	got := order(t, "task c {}\ntask a {}\ntask b {}\n")
+	if got != "c a b" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestOrderImplicitDeps(t *testing.T) {
+	got := order(t, "task app { inputs = [\"gen/v.txt\"] }\ntask gen { outputs = [\"gen/v.txt\"] }\n")
+	if got != "gen app" {
+		t.Fatalf("got %q", got)
 	}
 }
