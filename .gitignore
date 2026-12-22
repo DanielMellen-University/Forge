@@ -3,3 +3,4 @@
 /bin/
 /examples/hello/bin/
 /examples/hello/src/version_gen.go
+.forge/
