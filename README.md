@@ -2,7 +2,7 @@
 
 Forge is a small build system written in Go. A project describes its build in a `forge.build` file as a list of tasks, each with inputs, outputs, and commands.
 
-Forge is early in development. It can load, check, and list build files today. Running tasks comes in later releases.
+Forge is early in development. It can check and list build files, and build tasks in dependency order.
 
 ## Install
 
@@ -20,8 +20,10 @@ go build -o bin/forge ./cmd/forge
 forge <command> [options]
 
 Commands:
+  build      Build a task and the tasks it depends on
   check      Check the build file for errors
   list       List the tasks in the build file
+  order      Show the order tasks would run in
   help       Show this help
   version    Show the forge version
 ```
@@ -63,6 +65,32 @@ forge.build:2:3: unknown task key "comand"
 ```
 
 Exit codes are 0 on success, 1 when the build file cannot be read or has errors, and 2 for a usage error.
+
+## Building
+
+`forge build` builds the default task. `forge build <task>` builds a named task. Each task runs after the tasks it depends on, either through `deps` or because it reads a file that another task writes.
+
+```sh
+forge build -f examples/hello/forge.build
+```
+
+```
+forge: running generate
+  go run ./tools/gen
+forge: running hello
+  go build -o bin/hello ./src
+forge: hello done
+```
+
+`forge order` prints the same order without running anything.
+
+If the tasks needed for a build depend on each other in a cycle, nothing runs and the cycle is reported:
+
+```
+forge.build: dependency cycle: app -> gen -> app
+```
+
+If a command fails, the build stops and names the task and the command.
 
 ## Build files
 
