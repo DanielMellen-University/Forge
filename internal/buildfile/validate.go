@@ -39,6 +39,31 @@ func Validate(f *File) []*Error {
 			}
 		}
 	}
+	owner := map[string]string{}
+	for _, t := range f.Tasks {
+		for _, v := range t.Outputs {
+			if checkPath(v.Text) != "" {
+				continue
+			}
+			key := CleanPath(v.Text)
+			if prev, ok := owner[key]; ok {
+				if prev == t.Name {
+					errs = append(errs, errorf(v.Pos, "task %q lists output %q more than once", t.Name, v.Text))
+				} else {
+					errs = append(errs, errorf(v.Pos, "output %q of task %q is already an output of task %q", v.Text, t.Name, prev))
+				}
+				continue
+			}
+			owner[key] = t.Name
+		}
+	}
+	for _, t := range f.Tasks {
+		for _, c := range t.Commands {
+			if c.Args[0].Text == "" {
+				errs = append(errs, errorf(c.Args[0].Pos, "command in task %q has an empty program name", t.Name))
+			}
+		}
+	}
 	return errs
 }
 

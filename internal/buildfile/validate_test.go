@@ -52,3 +52,14 @@ func TestValidatePaths(t *testing.T) {
 		`t.build:2:13: inputs of task "app": path is absolute, use a path relative to the build file: "/etc/hosts"`,
 		`t.build:3:14: outputs of task "app": path contains '..', paths must stay inside the build file's folder: "../out"`)
 }
+
+func TestValidateOutputs(t *testing.T) {
+	wantErrors(t, "task a {\n  outputs = [\"bin/app\", \"./bin/app\"]\n}\ntask b {\n  outputs = [\"bin/app\"]\n}\n",
+		`t.build:2:25: task "a" lists output "./bin/app" more than once`,
+		`t.build:5:14: output "bin/app" of task "b" is already an output of task "a"`)
+}
+
+func TestValidateEmptyProgram(t *testing.T) {
+	wantErrors(t, "task a {\n  command = [\"\", \"x\"]\n}\n",
+		`t.build:2:14: command in task "a" has an empty program name`)
+}
