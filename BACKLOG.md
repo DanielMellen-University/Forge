@@ -1,0 +1,16 @@
+# Forge backlog
+
+Forge is a build system written in Go. Each item is one PR with at least 20 small commits that each build and pass tests, merged with a normal merge after review and green CI on Linux and Windows.
+
+1. **Repository setup, CI, and build file format (done).** Go module, command line skeleton, CI on Linux and Windows, and a build file format listing tasks, inputs, outputs, and commands. Done when `forge check` and `forge list` load a `forge.build` file, report errors with file, line, and column, and CI passes on ubuntu and windows.
+2. **Dependency graph.** Build the graph from `deps` and from inputs that match another task's outputs, find a correct run order, and report cycles with the tasks involved.
+3. **Rebuild on changed inputs.** Record input state after each run and skip tasks whose inputs and outputs are unchanged.
+4. **Parallel runs.** Run independent tasks at the same time, with a concurrency setting.
+5. **Output cache.** Store task outputs by a content key of inputs and commands, and restore them even after the outputs are deleted.
+6. **Input file patterns.** Allow patterns such as `src/*.go` and `src/**/*.go` in inputs.
+7. **Environment and settings.** Pass environment variables and settings from the build file and the command line into tasks.
+8. **Watch mode.** Watch inputs and rebuild when they change.
+9. **Build report.** Report which tasks ran, which were skipped and why, and why a task failed.
+10. **Graph drawing.** Add a command that prints the dependency graph.
+11. **Build profiles.** Support profiles such as debug and release.
+12. **Release v1.0.0.** Tag v1.0.0 with docs and example projects.

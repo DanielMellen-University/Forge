@@ -1,0 +1,53 @@
+// Package cli implements the forge command line.
+package cli
+
+import (
+	"fmt"
+	"io"
+)
+
+// Exit codes returned by Run.
+const (
+	ExitOK    = 0
+	ExitError = 1
+	ExitUsage = 2
+)
+
+const usage = `forge is a small build system.
+
+Usage:
+  forge <command> [arguments]
+
+Commands:
+  help       Show this help
+  check      Check the build file for errors
+  list       List the tasks in the build file
+  version    Show the forge version
+`
+
+// Version is the forge version string.
+const Version = "0.1.0-dev"
+
+// Run executes one command and returns the exit code.
+func Run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, usage)
+		return ExitUsage
+	}
+	switch args[0] {
+	case "help", "-h", "--help":
+		fmt.Fprint(stdout, usage)
+		return ExitOK
+	case "check":
+		return runCheck(args[1:], stdout, stderr)
+	case "list":
+		return runList(args[1:], stdout, stderr)
+	case "version", "--version":
+		fmt.Fprintln(stdout, "forge "+Version)
+		return ExitOK
+	default:
+		fmt.Fprintf(stderr, "forge: unknown command %q\n", args[0])
+		fmt.Fprint(stderr, usage)
+		return ExitUsage
+	}
+}
