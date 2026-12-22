@@ -34,3 +34,15 @@ func TestValidateDuplicateTask(t *testing.T) {
 func TestValidateUniqueTasks(t *testing.T) {
 	wantErrors(t, "task app {\n}\ntask lib {\n}\n")
 }
+
+func TestValidateDefaultUnknown(t *testing.T) {
+	wantErrors(t, "default ap\ntask app {\n}\n",
+		`t.build:1:9: default task "ap" is not defined`)
+	wantErrors(t, "default app\ntask app {\n}\n")
+}
+
+func TestValidateDeps(t *testing.T) {
+	wantErrors(t, "task app {\n  deps = [gen, lib, gen]\n}\ntask gen {\n}\n",
+		`t.build:2:16: task "app" depends on unknown task "lib"`,
+		`t.build:2:21: task "app" lists dependency "gen" more than once`)
+}

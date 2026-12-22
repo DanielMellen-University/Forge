@@ -12,6 +12,21 @@ func Validate(f *File) []*Error {
 		}
 		seen[t.Name] = t.Pos
 	}
+	if f.Default != nil && f.Task(f.Default.Text) == nil {
+		errs = append(errs, errorf(f.Default.Pos, "default task %q is not defined", f.Default.Text))
+	}
+	for _, t := range f.Tasks {
+		deps := map[string]bool{}
+		for _, d := range t.Deps {
+			switch {
+			case deps[d.Text]:
+				errs = append(errs, errorf(d.Pos, "task %q lists dependency %q more than once", t.Name, d.Text))
+			case f.Task(d.Text) == nil:
+				errs = append(errs, errorf(d.Pos, "task %q depends on unknown task %q", t.Name, d.Text))
+			}
+			deps[d.Text] = true
+		}
+	}
 	return errs
 }
 
