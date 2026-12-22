@@ -27,6 +27,18 @@ func Validate(f *File) []*Error {
 			deps[d.Text] = true
 		}
 	}
+	for _, t := range f.Tasks {
+		for _, group := range []struct {
+			key  string
+			list []Value
+		}{{"inputs", t.Inputs}, {"outputs", t.Outputs}} {
+			for _, v := range group.list {
+				if why := checkPath(v.Text); why != "" {
+					errs = append(errs, errorf(v.Pos, "%s of task %q: %s: %q", group.key, t.Name, why, v.Text))
+				}
+			}
+		}
+	}
 	return errs
 }
 

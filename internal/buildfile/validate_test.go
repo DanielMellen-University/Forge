@@ -46,3 +46,9 @@ func TestValidateDeps(t *testing.T) {
 		`t.build:2:16: task "app" depends on unknown task "lib"`,
 		`t.build:2:21: task "app" lists dependency "gen" more than once`)
 }
+
+func TestValidatePaths(t *testing.T) {
+	wantErrors(t, "task app {\n  inputs = [\"/etc/hosts\", \"ok.go\"]\n  outputs = [\"../out\"]\n}\n",
+		`t.build:2:13: inputs of task "app": path is absolute, use a path relative to the build file: "/etc/hosts"`,
+		`t.build:3:14: outputs of task "app": path contains '..', paths must stay inside the build file's folder: "../out"`)
+}
