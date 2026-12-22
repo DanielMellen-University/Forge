@@ -74,8 +74,8 @@ func TestTaskRunsInDir(t *testing.T) {
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	var out bytes.Buffer
-	r := &Runner{Dir: dir, Stdout: &out, Stderr: &out}
+	var out, errb bytes.Buffer
+	r := &Runner{Dir: dir, Stdout: &out, Stderr: &errb}
 	if err := r.Task(task(t, "  command = ["+helper("pwd")+"]")); err != nil {
 		t.Fatal(err)
 	}
