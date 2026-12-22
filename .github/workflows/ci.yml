@@ -33,6 +33,26 @@ jobs:
         run: go test ./...
       - name: Build
         run: go build ./...
+      - name: Build the example
+        shell: bash
+        run: |
+          cd examples/hello
+          go run ../../cmd/forge order
+          go run ../../cmd/forge build
+          test -f bin/hello
+          ./bin/hello
+      - name: Report a cycle
+        shell: bash
+        run: |
+          mkdir cycle
+          cd cycle
+          printf 'default a\ntask a { deps = [b] }\ntask b { deps = [a] }\n' > forge.build
+          if go run ../cmd/forge build; then
+            echo "cycle was not reported"
+            exit 1
+          fi
+          go run ../cmd/forge order 2>&1 | grep -q "dependency cycle: a -> b -> a"
+
       - name: Check the example
         shell: bash
         run: |
