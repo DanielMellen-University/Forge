@@ -1,0 +1,22 @@
+# Build the hello program. Paths are relative to this file.
+
+default hello
+
+task generate {
+    inputs = ["tools/gen/main.go", "src/version.txt"]
+    outputs = ["src/version_gen.go"]
+    command = ["go", "run", "./tools/gen"]
+}
+
+task hello {
+    deps = [generate]
+    inputs = ["src/main.go", "src/version_gen.go"]
+    outputs = ["bin/hello"]
+    command = ["go", "build", "-o", "bin/hello", "./src"]
+}
+
+task test {
+    deps = [generate]
+    inputs = ["src/main.go", "src/version_gen.go"]
+    command = ["go", "test", "./src"]
+}
