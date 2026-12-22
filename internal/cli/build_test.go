@@ -168,3 +168,22 @@ func TestOrderDoesNotRunCommands(t *testing.T) {
 		t.Fatal("order ran a command")
 	}
 }
+
+func TestFlagsAfterTaskName(t *testing.T) {
+	dir := writeBuild(t, listSample)
+	if err := os.Rename(filepath.Join(dir, "forge.build"), filepath.Join(dir, "other.build")); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errb := run(t, dir, "order", "app", "-f", "other.build")
+	if code != ExitOK || out != "gen\napp\n" {
+		t.Fatalf("order: code %d, out %q, stderr %q", code, out, errb)
+	}
+	code, _, errb = run(t, dir, "build", "gen", "-f=other.build")
+	if code != ExitOK {
+		t.Fatalf("build: code %d, stderr %q", code, errb)
+	}
+	code, _, errb = run(t, dir, "build", "gen", "-x")
+	if code != ExitUsage || !strings.Contains(errb, "-x") {
+		t.Fatalf("unknown flag: code %d, stderr %q", code, errb)
+	}
+}

@@ -14,18 +14,12 @@ import (
 func runBuild(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("build", flag.ContinueOnError)
 	file := fileFlag(fs)
-	fs.SetOutput(io.Discard)
-	if err := fs.Parse(args); err != nil {
-		if err == flag.ErrHelp {
-			fs.SetOutput(stderr)
-			fs.Usage()
-			return ExitOK
-		}
-		fmt.Fprintf(stderr, "forge build: %v\n", err)
-		return ExitUsage
+	rest, done, code := parseFlagsAnywhere(fs, args, stderr)
+	if done {
+		return code
 	}
-	if fs.NArg() > 1 {
-		fmt.Fprintf(stderr, "forge build: expected at most one task, got %d\n", fs.NArg())
+	if len(rest) > 1 {
+		fmt.Fprintf(stderr, "forge build: expected at most one task, got %d\n", len(rest))
 		return ExitUsage
 	}
 	f, err := buildfile.Read(*file)
@@ -33,7 +27,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return ExitError
 	}
-	target, code := chooseTarget(f, fs.Args(), stderr)
+	target, code := chooseTarget(f, rest, stderr)
 	if code != ExitOK {
 		return code
 	}

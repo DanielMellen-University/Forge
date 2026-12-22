@@ -14,18 +14,12 @@ import (
 func runOrder(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("order", flag.ContinueOnError)
 	file := fileFlag(fs)
-	fs.SetOutput(io.Discard)
-	if err := fs.Parse(args); err != nil {
-		if err == flag.ErrHelp {
-			fs.SetOutput(stderr)
-			fs.Usage()
-			return ExitOK
-		}
-		fmt.Fprintf(stderr, "forge order: %v\n", err)
-		return ExitUsage
+	rest, done, code := parseFlagsAnywhere(fs, args, stderr)
+	if done {
+		return code
 	}
-	if fs.NArg() > 1 {
-		fmt.Fprintf(stderr, "forge order: expected at most one task, got %d\n", fs.NArg())
+	if len(rest) > 1 {
+		fmt.Fprintf(stderr, "forge order: expected at most one task, got %d\n", len(rest))
 		return ExitUsage
 	}
 	f, err := buildfile.Read(*file)
@@ -35,8 +29,8 @@ func runOrder(args []string, stdout, stderr io.Writer) int {
 	}
 	g := graph.Build(f)
 	var order []string
-	if fs.NArg() == 1 || f.Default != nil {
-		target, code := chooseTarget(f, fs.Args(), stderr)
+	if len(rest) == 1 || f.Default != nil {
+		target, code := chooseTarget(f, rest, stderr)
 		if code != ExitOK {
 			return code
 		}
