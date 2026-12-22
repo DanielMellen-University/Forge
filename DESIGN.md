@@ -78,3 +78,36 @@ Dependencies between tasks come from `deps` and from an input of one task matchi
 - `cmd/forge`: program entry point.
 - `internal/cli`: command line parsing, commands, and exit codes. Exit codes are 0 on success, 1 when a build file cannot be read or is invalid, and 2 for usage errors.
 - `internal/buildfile`: lexer, parser, syntax tree, validation, and path rules. Later graph, cache, and runner packages build on the syntax tree.
+
+## Dependency graph
+
+The graph has one node per task. An edge from a task to a dependency means the dependency runs first. Edges come from two places:
+
+- Each name in `deps`.
+- Each input that is an output of another task, compared after `CleanPath`. A task that lists its own output as an input gets no edge to itself.
+
+When the same dependency is both written in `deps` and implied by an input, it is kept once, as the explicit one.
+
+### Run order
+
+`Order` sorts all tasks with Kahn's algorithm. Among tasks whose dependencies have all been placed, the one declared first in the build file goes next, so the order is deterministic and the same on every platform.
+
+`Needed` returns one target and the tasks it depends on, directly or through other tasks, in the same order. `forge build` and `forge order` use it, so a cycle somewhere else in the file does not stop a target that does not depend on it.
+
+### Cycles
+
+If some tasks cannot be ordered, the tasks left over are part of a cycle or depend on one. A depth first search over them finds a cycle and reports it as the tasks along it, starting and ending with the same task:
+
+```
+forge.build: dependency cycle: app -> gen -> app
+```
+
+Nothing runs when the tasks needed for a build contain a cycle.
+
+## Running tasks
+
+`forge build [task]` builds the named task, or the default task when none is named. It runs the needed tasks in dependency order. For each task it starts every command in order, directly, without a shell, in the folder that holds the build file. Progress lines go to standard error, and command output goes to standard output and standard error unchanged.
+
+The build stops at the first command that fails or cannot be started. The error names the task, the command, and the exit status, and `forge` exits with 1.
+
+`forge order [task]` prints the same order without running anything. With no task and no default, it prints the order of every task.
