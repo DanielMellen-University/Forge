@@ -178,8 +178,10 @@ func TestFlagsAfterTaskName(t *testing.T) {
 	if code != ExitOK || out != "gen\napp\n" {
 		t.Fatalf("order: code %d, out %q, stderr %q", code, out, errb)
 	}
+	// The gen command fails here, but a missing build file or usage
+	// error would mean -f=other.build was not applied.
 	code, _, errb = run(t, dir, "build", "gen", "-f=other.build")
-	if code != ExitOK {
+	if code != ExitError || !strings.Contains(errb, "forge: running gen") {
 		t.Fatalf("build: code %d, stderr %q", code, errb)
 	}
 	code, _, errb = run(t, dir, "build", "gen", "-x")
