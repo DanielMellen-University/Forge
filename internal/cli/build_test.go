@@ -82,7 +82,7 @@ func TestBuildNamedTask(t *testing.T) {
 func TestBuildReportsCycle(t *testing.T) {
 	dir := writeBuild(t, "default a\ntask a { deps = [b] }\ntask b { deps = [c] }\ntask c { deps = [a] }\n")
 	code, _, errb := run(t, dir, "build")
-	if code != ExitError || !strings.Contains(errb, "dependency cycle: a -> b -> c -> a") {
+	if code != ExitError || !strings.Contains(errb, "forge.build: dependency cycle: a -> b -> c -> a") {
 		t.Fatalf("code %d, stderr %q", code, errb)
 	}
 }

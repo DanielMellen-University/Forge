@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 
 	"github.com/DanielMellen-University/Forge/internal/buildfile"
+	"github.com/DanielMellen-University/Forge/internal/graph"
 	runner "github.com/DanielMellen-University/Forge/internal/run"
 )
 
@@ -42,7 +44,12 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	}
 	r := &runner.Runner{Dir: dir, Stdout: stdout, Stderr: stderr}
 	if _, err := r.Build(f, target); err != nil {
-		fmt.Fprintln(stderr, err)
+		var c *graph.CycleError
+		if errors.As(err, &c) {
+			fmt.Fprintf(stderr, "%s: %v\n", *file, err)
+		} else {
+			fmt.Fprintln(stderr, err)
+		}
 		return ExitError
 	}
 	fmt.Fprintf(stderr, "forge: %s done\n", target)
