@@ -126,3 +126,25 @@ func TestCycleLonger(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestNeededOnlyTargetDeps(t *testing.T) {
+	g := Build(load(t, "task lib {}\ntask app { deps = [lib] }\ntask docs {}\ntask all { deps = [app, docs] }\n"))
+	o, err := g.Needed("app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(o, " ") != "lib app" {
+		t.Fatalf("got %v", o)
+	}
+}
+
+func TestNeededIgnoresCycleElsewhere(t *testing.T) {
+	g := Build(load(t, "task app {}\ntask x { deps = [y] }\ntask y { deps = [x] }\n"))
+	o, err := g.Needed("app")
+	if err != nil || strings.Join(o, " ") != "app" {
+		t.Fatalf("got %v, %v", o, err)
+	}
+	if _, err := g.Order(); err == nil {
+		t.Fatal("full order should report the cycle")
+	}
+}
