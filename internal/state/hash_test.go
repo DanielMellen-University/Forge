@@ -92,3 +92,37 @@ func TestHashFileDirectory(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+func TestHashFileNestedAndCleanedPaths(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "src/gen/out.txt", "nested")
+	a, err := HashFile(dir, "src/gen/out.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"./src/gen/out.txt", "src//gen/out.txt", "src/./gen/out.txt", "src/gen/out.txt/"} {
+		b, err := HashFile(dir, p)
+		if err != nil || b != a {
+			t.Fatalf("%q: got %s, err %v, want %s", p, b, err, a)
+		}
+	}
+}
+
+func TestKeysAndLocalPaths(t *testing.T) {
+	cases := map[string]string{
+		"./src/main.go": "src/main.go",
+		"src//main.go":  "src/main.go",
+		"bin/app/":      "bin/app",
+		"a.txt":         "a.txt",
+	}
+	for in, want := range cases {
+		if got := Key(in); got != want {
+			t.Errorf("Key(%q) = %q, want %q", in, got, want)
+		}
+		if got, want := LocalPath(in), filepath.FromSlash(want); got != want {
+			t.Errorf("LocalPath(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if strings.Contains(Key("./x/y"), "\\") {
+		t.Fatal("key uses backslash")
+	}
+}
