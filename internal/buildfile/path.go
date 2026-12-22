@@ -12,7 +12,7 @@ func checkPath(p string) string {
 	case strings.ContainsRune(p, 0):
 		return "path contains a NUL byte"
 	case strings.Contains(p, "\\"):
-		return "path uses '\\\\', use '/' as the separator"
+		return "path uses '\\', use '/' as the separator"
 	case strings.HasPrefix(p, "/"):
 		return "path is absolute, use a path relative to the build file"
 	case len(p) >= 2 && p[1] == ':' && isDriveLetter(p[0]):
