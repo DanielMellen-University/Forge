@@ -190,3 +190,40 @@ func TestModifiedUpstreamOutputRebuildsDownstream(t *testing.T) {
 	p.write("gen/v.txt", "edited")
 	p.wantRan("app", "gen", "app")
 }
+func TestCommandChangeRebuilds(t *testing.T) {
+	p := chainProject(t)
+	p.wantRan("app", "gen", "app")
+	p.writeBuild(strings.Replace(p.src, helper("copy", "gen/v.txt", "bin/app"), helper("copy", "gen/v.txt", "bin/app")+", "+helper("echo", "extra"), 1))
+	p.wantRan("app", "app")
+	p.wantRan("app")
+}
+
+func TestCommandChangeUpstreamRebuildsDownstream(t *testing.T) {
+	p := chainProject(t)
+	p.wantRan("app", "gen", "app")
+	// The extra command leaves gen/v.txt unchanged, but app still
+	// rebuilds because gen ran.
+	p.writeBuild(strings.Replace(p.src, helper("copy", "version.txt", "gen/v.txt"), helper("copy", "version.txt", "gen/v.txt")+", "+helper("echo", "extra"), 1))
+	p.wantRan("app", "gen", "app")
+}
+
+func TestDepsOnlyChangeRebuildsDownstream(t *testing.T) {
+	src := "default app\n" +
+		"task side {\n  outputs = [\"side.txt\"]\n  command = [" + helper("append", "side.txt", "side") + "]\n}\n" +
+		"task app {\n  outputs = [\"app.txt\"]\n  command = [" + helper("append", "app.txt", "app") + "]\n}\n"
+	p := newProject(t, src)
+	p.wantRan("app", "app")
+	p.wantRan("side", "side")
+	p.writeBuild(strings.Replace(src, "task app {", "task app {\n  deps = [side]", 1))
+	// side is already up to date, so it is skipped and app is not
+	// forced to rebuild by it.
+	p.wantRan("app")
+}
+
+func TestInputListChangeRebuilds(t *testing.T) {
+	p := chainProject(t)
+	p.wantRan("app", "gen", "app")
+	p.write("extra.txt", "x")
+	p.writeBuild(strings.Replace(p.src, `inputs = ["gen/v.txt", "main.txt"]`, `inputs = ["gen/v.txt", "main.txt", "extra.txt"]`, 1))
+	p.wantRan("app", "app")
+}
