@@ -227,3 +227,86 @@ func TestInputListChangeRebuilds(t *testing.T) {
 	p.writeBuild(strings.Replace(p.src, `inputs = ["gen/v.txt", "main.txt"]`, `inputs = ["gen/v.txt", "main.txt", "extra.txt"]`, 1))
 	p.wantRan("app", "app")
 }
+func TestCorruptStateRebuildsAndRecovers(t *testing.T) {
+	p := chainProject(t)
+	p.wantRan("app", "gen", "app")
+	p.write(".forge/state.json", "{\"version\": 1, \"tasks\": {")
+	ran, log := p.build("app")
+	if strings.Join(ran, ",") != "gen,app" {
+		t.Fatalf("ran %v", ran)
+	}
+	if !strings.Contains(log, "ignoring corrupt build state .forge/state.json") {
+		t.Fatalf("log %q", log)
+	}
+	// The rebuilt state is valid again.
+	p.wantRan("app")
+}
+
+func TestMissingStateRebuilds(t *testing.T) {
+	p := chainProject(t)
+	p.wantRan("app", "gen", "app")
+	p.remove(".forge/state.json")
+	ran, log := p.build("app")
+	if strings.Join(ran, ",") != "gen,app" || strings.Contains(log, "state") {
+		t.Fatalf("ran %v, log %q", ran, log)
+	}
+	p.wantRan("app")
+}
+
+func TestOtherStateVersionRebuilds(t *testing.T) {
+	p := chainProject(t)
+	p.wantRan("app", "gen", "app")
+	p.write(".forge/state.json", "{\"version\": 42, \"tasks\": {}}")
+	ran, log := p.build("app")
+	if strings.Join(ran, ",") != "gen,app" || !strings.Contains(log, "version 42") {
+		t.Fatalf("ran %v, log %q", ran, log)
+	}
+}
+
+func TestFailedTaskIsNotRecorded(t *testing.T) {
+	src := "default a\n" +
+		"task a {\n  inputs = [\"in.txt\"]\n  outputs = [\"out.txt\"]\n" +
+		"  command = [" + helper("copy", "in.txt", "out.txt") + "]\n" +
+		"  command = [" + helper("fail") + "]\n}\n"
+	p := newProject(t, src)
+	p.write("in.txt", "x")
+	f, err := buildfile.Read(filepath.Join(p.dir, "forge.build"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		var out, errb bytes.Buffer
+		r := &Runner{Dir: p.dir, Stdout: &out, Stderr: &errb}
+		if _, err := r.Build(f, "a"); err == nil {
+			t.Fatal("expected failure")
+		}
+		if !strings.Contains(errb.String(), "forge: running a") {
+			t.Fatalf("failed task was skipped: %q", errb.String())
+		}
+	}
+}
+
+func TestStateSavedForTasksBeforeFailure(t *testing.T) {
+	src := "default b\n" +
+		"task a {\n  inputs = [\"in.txt\"]\n  outputs = [\"a.txt\"]\n  command = [" + helper("copy", "in.txt", "a.txt") + "]\n}\n" +
+		"task b {\n  deps = [a]\n  command = [" + helper("fail") + "]\n}\n"
+	p := newProject(t, src)
+	p.write("in.txt", "x")
+	f, err := buildfile.Read(filepath.Join(p.dir, "forge.build"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	r := &Runner{Dir: p.dir, Stdout: &out, Stderr: &errb}
+	if _, err := r.Build(f, "b"); err == nil {
+		t.Fatal("expected failure")
+	}
+	errb.Reset()
+	ran, err := r.Build(f, "b")
+	if err == nil {
+		t.Fatal("expected failure")
+	}
+	if len(ran) != 0 || !strings.Contains(errb.String(), "forge: a is up to date") {
+		t.Fatalf("ran %v, log %q", ran, errb.String())
+	}
+}
