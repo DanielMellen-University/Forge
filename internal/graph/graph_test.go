@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -79,6 +80,49 @@ func TestOrderKeepsFileOrderWhenIndependent(t *testing.T) {
 func TestOrderImplicitDeps(t *testing.T) {
 	got := order(t, "task app { inputs = [\"gen/v.txt\"] }\ntask gen { outputs = [\"gen/v.txt\"] }\n")
 	if got != "gen app" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func cycle(t *testing.T, src string) string {
+	t.Helper()
+	_, err := Build(load(t, src)).Order()
+	if err == nil {
+		t.Fatal("expected a cycle error")
+	}
+	var c *CycleError
+	if !errors.As(err, &c) {
+		t.Fatalf("got %T: %v", err, err)
+	}
+	return err.Error()
+}
+
+func TestCycleTwoTasks(t *testing.T) {
+	got := cycle(t, "task a { deps = [b] }\ntask b { deps = [a] }\n")
+	if got != "dependency cycle: a -> b -> a" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestCycleSelf(t *testing.T) {
+	got := cycle(t, "task a { deps = [a] }\n")
+	if got != "dependency cycle: a -> a" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestCycleThroughImplicitDep(t *testing.T) {
+	got := cycle(t, "task a {\n deps = [b]\n outputs = [\"a.txt\"]\n}\n"+
+		"task b { inputs = [\"a.txt\"] }\n"+
+		"task free {}\n")
+	if got != "dependency cycle: a -> b -> a" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestCycleLonger(t *testing.T) {
+	got := cycle(t, "task ok {}\ntask a { deps = [b] }\ntask b { deps = [c] }\ntask c { deps = [a] }\n")
+	if got != "dependency cycle: a -> b -> c -> a" {
 		t.Fatalf("got %q", got)
 	}
 }
