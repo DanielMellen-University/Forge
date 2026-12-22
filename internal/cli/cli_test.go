@@ -116,3 +116,19 @@ func TestListUnexpectedArgument(t *testing.T) {
 		t.Fatalf("code %d, stderr %q", code, errb)
 	}
 }
+
+func TestCheckValid(t *testing.T) {
+	code, out, _ := run(t, writeBuild(t, listSample), "check")
+	if code != ExitOK || out != "forge.build: ok, 2 tasks\n" {
+		t.Fatalf("code %d, out %q", code, out)
+	}
+}
+
+func TestCheckInvalid(t *testing.T) {
+	code, out, errb := run(t, writeBuild(t, "task a {\n  deps = [b]\n  inputs = [\"/x\"]\n}\n"), "check")
+	want := "forge.build:2:11: task \"a\" depends on unknown task \"b\"\n" +
+		"forge.build:3:13: inputs of task \"a\": path is absolute, use a path relative to the build file: \"/x\"\n"
+	if code != ExitError || out != "" || errb != want {
+		t.Fatalf("code %d, out %q, stderr %q", code, out, errb)
+	}
+}
