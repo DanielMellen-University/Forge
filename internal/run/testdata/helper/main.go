@@ -27,6 +27,20 @@ func main() {
 		}
 		fmt.Fprintln(f, args[2])
 		f.Close()
+	case "copy":
+		data, err := os.ReadFile(args[1])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(4)
+		}
+		if err := os.MkdirAll(filepath.Dir(args[2]), 0o755); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(4)
+		}
+		if err := os.WriteFile(args[2], data, 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(4)
+		}
 	case "fail":
 		fmt.Fprintln(os.Stderr, "helper failed")
 		os.Exit(3)
