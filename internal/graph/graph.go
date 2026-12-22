@@ -21,8 +21,7 @@ type Edge struct {
 }
 
 // Build creates the graph for a validated build file. Dependencies come
-// from deps lists and from inputs
-// that are outputs of another task.
+// from deps lists and from inputs that are outputs of another task.
 func Build(f *buildfile.File) *Graph {
 	g := &Graph{file: f, deps: map[string][]Edge{}}
 	for _, t := range f.Tasks {
