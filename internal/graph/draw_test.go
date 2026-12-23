@@ -15,3 +15,21 @@ func TestDrawSortedNodesWithoutChangingDeclarationOrder(t *testing.T) {
 		t.Fatalf("drawing changed graph order: %v", got)
 	}
 }
+
+func TestDrawSortedExplicitAndInferredEdges(t *testing.T) {
+	g := Build(load(t, `task gen { outputs = ["obj/private-name.txt"] }
+task touch { outputs = ["touched.out"] }
+task a {}
+task app {
+    deps = [touch, a]
+    inputs = ["./obj//private-name.txt", "touched.out"]
+}
+`))
+	want := []DrawingLink{{Dependency: "a"}, {Dependency: "gen", Inferred: true}, {Dependency: "touch"}}
+	if got := g.Draw().Nodes[1].Prerequisites; !reflect.DeepEqual(got, want) {
+		t.Fatalf("edges = %+v, want %+v", got, want)
+	}
+	if got := g.Deps("app"); len(got) != 3 || got[0].Dep != "touch" || got[2].Input != "obj/private-name.txt" {
+		t.Fatalf("drawing changed source edges: %+v", got)
+	}
+}
