@@ -24,6 +24,9 @@ type Runner struct {
 	// NoCache turns off the output cache: tasks always run when they
 	// are out of date, and their outputs are not stored.
 	NoCache bool
+	// Settings overrides values declared or referenced in the build file.
+	// Build resolves them once before running any task.
+	Settings map[string]string
 	// lastReport is the report of the most recent Build.
 	lastReport *Report
 }

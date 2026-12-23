@@ -37,18 +37,32 @@ func (r *Runner) Build(f *buildfile.File, target string) ([]string, error) {
 		r.lastReport = &Report{Target: target, Tasks: []TaskReport{}}
 		return nil, err
 	}
+	settings, err := buildfile.ResolveSettings(f, r.Settings)
+	if err != nil {
+		r.lastReport = &Report{Target: target, Tasks: []TaskReport{}}
+		return nil, err
+	}
+	environments := make(map[string][]string, len(order))
+	for _, name := range order {
+		env, err := buildfile.ResolveEnvironment(f.Task(name), settings)
+		if err != nil {
+			r.lastReport = &Report{Target: target, Tasks: []TaskReport{}}
+			return nil, err
+		}
+		environments[name] = env
+	}
 	// One mutex guards both output streams, so parallel tasks cannot
 	// interleave a progress line with command output.
 	mu := &sync.Mutex{}
 	rr := *r
 	rr.Stdout = &syncWriter{mu: mu, w: r.stdout()}
 	rr.Stderr = &syncWriter{mu: mu, w: r.stderr()}
-	ran, err := rr.build(f, g, target, order)
+	ran, err := rr.build(f, g, target, order, environments)
 	r.lastReport = rr.lastReport
 	return ran, err
 }
 
-func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order []string) ([]string, error) {
+func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order []string, environments map[string][]string) ([]string, error) {
 	st, warn := state.Load(r.Dir)
 	if warn != "" {
 		fmt.Fprintf(r.stderr(), "forge: %s\n", warn)
@@ -161,7 +175,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 			go func(name string, t *buildfile.Task, before state.TaskState, key, reason string) {
 				start := time.Now()
 				elapsed := func() int64 { return time.Since(start).Milliseconds() }
-				if err := r.Task(t); err != nil {
+				if err := r.task(t, environments[name]); err != nil {
 					results <- taskResult{name: name, reason: reason, durationMs: elapsed(), err: err}
 					return
 				}

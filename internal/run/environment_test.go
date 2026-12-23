@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/DanielMellen-University/Forge/internal/buildfile"
 )
 
 func TestTaskEnvironmentIsLocalAndNotLogged(t *testing.T) {
@@ -34,5 +36,40 @@ func TestTaskEnvironmentIsLocalAndNotLogged(t *testing.T) {
 	}
 	if strings.Contains(stdout.String()+stderr.String(), sample) {
 		t.Fatal("runner printed assignment value")
+	}
+}
+
+func TestBuildUsesResolvedSettingsAcrossIndependentTasks(t *testing.T) {
+	const key = "FORGE_TEST_MODE"
+	t.Setenv(key, "parent")
+	dir := t.TempDir()
+	src := "setting mode = project\ntask first {\n env " + key + " = setting mode\n command = [" + helper("envwrite", key, "first.txt") + "]\n}\n" +
+		"task other { command = [" + helper("envwrite", key, "other.txt") + "] }\n" +
+		"task all { deps = [first, other] }\n"
+	f, err := buildfile.ParseValidated("forge.build", []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &Runner{Dir: dir, Jobs: 2, Settings: map[string]string{"mode": "cli"}}
+	if _, err := r.Build(f, "all"); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{"first.txt": "cli", "other.txt": "parent"} {
+		data, err := os.ReadFile(filepath.Join(dir, file))
+		if err != nil || string(data) != want {
+			t.Fatalf("%s = %q, %v; want %q", file, data, err, want)
+		}
+	}
+}
+
+func TestBuildRejectsUnknownOverrideBeforeStartingTasks(t *testing.T) {
+	dir := t.TempDir()
+	f := &buildfile.File{Tasks: []*buildfile.Task{task(t, "command = ["+helper("touch", "did-run")+"]")}}
+	r := &Runner{Dir: dir, Settings: map[string]string{"typo": "bad"}}
+	if _, err := r.Build(f, "t"); err == nil || !strings.Contains(err.Error(), "unknown setting \"typo\"") {
+		t.Fatalf("build error = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "did-run")); !os.IsNotExist(err) {
+		t.Fatalf("command executed with invalid override: %v", err)
 	}
 }
