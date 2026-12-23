@@ -25,8 +25,13 @@ func ExpandProfileInputs(fsys fs.FS, inputs []Value, outputRoot string) ([]strin
 		if outputRoot != "" && isProfileOutputPath(cleaned) && !inOutputRoot(cleaned, outputRoot) {
 			return nil, errorf(input.Pos, "input is outside the selected profile artifact tree")
 		}
-		if outputRoot != "" && profilePathHasDevice(cleaned) {
-			return nil, errorf(input.Pos, "input path names a reserved Windows device")
+		if outputRoot != "" {
+			if profilePathHasDevice(cleaned) {
+				return nil, errorf(input.Pos, "input path names a reserved Windows device")
+			}
+			if !portableProfilePath(cleaned, true) {
+				return nil, errorf(input.Pos, "input path is not portable in a profile-aware build")
+			}
 		}
 		if !IsInputPattern(cleaned) {
 			seen[cleaned] = true
@@ -47,6 +52,9 @@ func ExpandProfileInputs(fsys fs.FS, inputs []Value, outputRoot string) ([]strin
 		for _, file := range paths {
 			if profilePathHasDevice(file) {
 				return nil, fmt.Errorf("profile input matched a reserved Windows device name")
+			}
+			if !portableProfilePath(file, false) {
+				return nil, fmt.Errorf("profile input matched a nonportable filesystem name")
 			}
 		}
 	}

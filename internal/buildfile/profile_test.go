@@ -256,3 +256,22 @@ func TestProfilesRejectReservedWindowsDevicesWithoutOpeningThem(t *testing.T) {
 		t.Fatalf("profile glob accepted a device name: %v", err)
 	}
 }
+
+func TestProfileInputsRejectWindowsPathAliasesBeforeUse(t *testing.T) {
+	for _, path := range []string{
+		"{{out}}/.. /release/sibling.txt",
+		"{{out}}/folder./result.txt",
+		"{{out}}/result.txt:stream",
+	} {
+		src := "profile debug {}\ntask app { inputs = [\"" + path + "\"] }\n"
+		if _, err := ParseValidated("alias.build", []byte(src)); err == nil ||
+			!strings.Contains(err.Error(), "input path is not portable") {
+			t.Errorf("input %q: got %v", path, err)
+		}
+	}
+	virtual := fstest.MapFS{"folder./result.txt": &fstest.MapFile{}}
+	if _, err := ExpandProfileInputs(virtual, []Value{{Text: "**/*.txt"}}, "forge-out/debug"); err == nil ||
+		!strings.Contains(err.Error(), "nonportable filesystem name") {
+		t.Fatalf("expected scoped glob to reject an alias component: %v", err)
+	}
+}

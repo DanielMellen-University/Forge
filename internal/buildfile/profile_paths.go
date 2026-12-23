@@ -19,10 +19,15 @@ func isProfileOutputPath(path string) bool {
 	return isProfileOutputComponent(first)
 }
 
-func portableProfileOutput(path string) bool {
+func portableProfilePath(path string, inputPattern bool) bool {
+	forbidden := "\\<>:\"|?"
+	if !inputPattern {
+		forbidden += "*"
+	}
+
 	for _, part := range strings.Split(CleanPath(path), "/") {
 		if part == "." || part == ".." || strings.TrimRight(part, " .") != part ||
-			windowsDevice(part) || strings.ContainsAny(part, "\\<>:\"|?*") ||
+			windowsDevice(part) || strings.ContainsAny(part, forbidden) ||
 			strings.IndexFunc(part, unicode.IsControl) >= 0 {
 			return false
 		}
@@ -59,15 +64,19 @@ func validateProfilePaths(file *File) []*Error {
 				if isProfileOutputPath(cleaned) {
 					errs = append(errs, errorf(value.Pos, "forge-out is reserved for profile artifacts; use {{out}}/ instead"))
 				}
-				if !group.outputs && profilePathHasDevice(cleaned) {
-					errs = append(errs, errorf(value.Pos, "input path names a reserved Windows device"))
+				if !group.outputs {
+					if profilePathHasDevice(cleaned) {
+						errs = append(errs, errorf(value.Pos, "input path names a reserved Windows device"))
+					} else if !portableProfilePath(cleaned, true) {
+						errs = append(errs, errorf(value.Pos, "input path is not portable in a profile-aware build"))
+					}
 				}
 				if group.outputs {
 					first, _, _ := strings.Cut(cleaned, "/")
 					if strings.EqualFold(strings.TrimRight(first, " ."), ".forge") {
 						errs = append(errs, errorf(value.Pos, ".forge is reserved for build state"))
 					}
-					if !portableProfileOutput(cleaned) {
+					if !portableProfilePath(cleaned, false) {
 						errs = append(errs, errorf(value.Pos, "output path is not portable in a profile-aware build"))
 					}
 					key := strings.ToUpper(cleaned)
