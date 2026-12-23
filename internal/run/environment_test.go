@@ -73,3 +73,42 @@ func TestBuildRejectsUnknownOverrideBeforeStartingTasks(t *testing.T) {
 		t.Fatalf("command executed with invalid override: %v", err)
 	}
 }
+
+func TestSettingsSeparateIncrementalAndCacheEntries(t *testing.T) {
+	const key = "FORGE_TEST_COLOR"
+	dir := t.TempDir()
+	f, err := buildfile.ParseValidated("forge.build", []byte("setting color = blue\ntask t {\n outputs = [\"color.txt\"]\n env "+key+" = setting color\n command = ["+helper("envwrite", key, "color.txt")+"]\n}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	r := &Runner{Dir: dir, Stderr: &log}
+	for _, step := range []struct {
+		override, want, status string
+		remove                 bool
+	}{
+		{"", "blue", "running t", false},
+		{"", "blue", "up to date", false},
+		{"green", "green", "running t", false},
+		{"green", "green", "restored from cache", true},
+		{"", "blue", "restored from cache", false},
+	} {
+		if step.remove {
+			if err := os.Remove(filepath.Join(dir, "color.txt")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		log.Reset()
+		r.Settings = nil
+		if step.override != "" {
+			r.Settings = map[string]string{"color": step.override}
+		}
+		if _, err := r.Build(f, "t"); err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(filepath.Join(dir, "color.txt"))
+		if err != nil || string(got) != step.want || !strings.Contains(log.String(), step.status) {
+			t.Fatalf("override %q: output %q, %v; log %q; want %q and %q", step.override, got, err, &log, step.want, step.status)
+		}
+	}
+}

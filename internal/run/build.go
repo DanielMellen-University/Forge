@@ -123,7 +123,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 			name := ready[best]
 			ready = append(ready[:best], ready[best+1:]...)
 			t := f.Task(name)
-			before, err := state.Snapshot(r.Dir, t)
+			before, err := state.SnapshotWithEnvironment(r.Dir, t, environments[name])
 			if err != nil {
 				failed = fmt.Errorf("task %q: %w", name, err)
 				record(failedEntry(name, "", failed))
@@ -154,7 +154,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 					fmt.Fprintf(r.stderr(), "forge: cannot restore %s from cache: %v\n", name, err)
 				} else if restored {
 					fmt.Fprintf(r.stderr(), "forge: %s restored from cache\n", name)
-					after, err := state.Snapshot(r.Dir, t)
+					after, err := state.SnapshotWithEnvironment(r.Dir, t, environments[name])
 					if err != nil {
 						failed = fmt.Errorf("task %q: %w", name, err)
 						record(failedEntry(name, reason, failed))
@@ -179,7 +179,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 					results <- taskResult{name: name, reason: reason, durationMs: elapsed(), err: err}
 					return
 				}
-				after, err := state.Snapshot(r.Dir, t)
+				after, err := state.SnapshotWithEnvironment(r.Dir, t, environments[name])
 				if err != nil {
 					results <- taskResult{name: name, reason: reason, durationMs: elapsed(), err: fmt.Errorf("task %q: %w", name, err)}
 					return
