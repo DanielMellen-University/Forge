@@ -22,7 +22,14 @@ type Task struct {
 	Inputs   []Value
 	Outputs  []Value
 	Commands []Command
+	Env      []EnvBinding
 	keys     map[string]Pos
+}
+
+// EnvBinding sets a variable for the child processes of a task.
+type EnvBinding struct {
+	Name  Value
+	Value Value
 }
 
 // Command is one command line, stored as its argument list.

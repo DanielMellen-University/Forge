@@ -17,3 +17,18 @@ func TestParseSettingDeclarations(t *testing.T) {
 		}
 	}
 }
+
+func TestParseTaskEnvironmentLiterals(t *testing.T) {
+	const src = "task build {\n  env FIRST = \"value=with equals\"\n  env EMPTY = \"\" }\ntask other {}\n"
+	f, err := Parse("forge.build", []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bindings := f.Task("build").Env
+	if len(bindings) != 2 || f.Task("other").Env != nil {
+		t.Fatalf("unexpected task bindings: %+v", bindings)
+	}
+	if bindings[0].Name.Text != "FIRST" || bindings[0].Value.Text != "value=with equals" || bindings[1].Value.Text != "" {
+		t.Fatalf("unexpected environment literals: %+v", bindings)
+	}
+}

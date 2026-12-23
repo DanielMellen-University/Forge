@@ -198,6 +198,9 @@ func (p *parser) parseTaskField(t *Task) error {
 		return errorf(p.cur.pos, "expected a task key, found %s", describe(p.cur))
 	}
 	key, pos := p.cur.text, p.cur.pos
+	if key == "env" {
+		return p.parseEnv(t)
+	}
 	if !taskKeys[key] {
 		return errorf(pos, "unknown task key %q", key)
 	}

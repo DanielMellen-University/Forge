@@ -29,3 +29,27 @@ func (p *parser) parseName(kind string) (Value, error) {
 	name := Value{Text: p.cur.text, Pos: p.cur.pos}
 	return name, p.advance()
 }
+
+func (p *parser) parseEnv(t *Task) error {
+	if err := p.advance(); err != nil {
+		return err
+	}
+	name, err := p.parseName("environment variable")
+	if err != nil {
+		return err
+	}
+	if err := p.expect(tokEquals); err != nil {
+		return err
+	}
+	value, err := p.parseValue()
+	if err != nil {
+		return err
+	}
+	if p.cur.kind != tokRBrace {
+		if err := p.endStatement(); err != nil {
+			return err
+		}
+	}
+	t.Env = append(t.Env, EnvBinding{Name: name, Value: value})
+	return nil
+}
