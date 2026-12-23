@@ -24,10 +24,17 @@ func validName(name string, punctuation bool) bool {
 
 func validateSettings(f *File) []*Error {
 	var errs []*Error
+	seen := map[string]Pos{}
 	for _, s := range f.Settings {
 		if !ValidSettingName(s.Name.Text) {
 			errs = append(errs, errorf(s.Name.Pos, "invalid setting name %q", s.Name.Text))
+			continue
 		}
+		if first, duplicate := seen[s.Name.Text]; duplicate {
+			errs = append(errs, errorf(s.Name.Pos, "setting %q is defined more than once (first at line %d)", s.Name.Text, first.Line))
+			continue
+		}
+		seen[s.Name.Text] = s.Name.Pos
 	}
 	return errs
 }

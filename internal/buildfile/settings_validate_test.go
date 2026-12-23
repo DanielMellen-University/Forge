@@ -21,3 +21,11 @@ func TestPortableSettingNames(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 }
+
+func TestDuplicateSettingReportsBothLocations(t *testing.T) {
+	_, err := ParseValidated("forge.build", []byte("setting mode = debug\nsetting MODE = release\nsetting mode = test\n"))
+	want := "forge.build:3:9: setting \"mode\" is defined more than once (first at line 1)"
+	if err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want %s", err, want)
+	}
+}
