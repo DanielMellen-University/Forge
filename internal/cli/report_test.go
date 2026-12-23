@@ -56,3 +56,26 @@ func TestBuildReportRejectsBadFormat(t *testing.T) {
 		t.Fatal("build ran despite the bad --report value")
 	}
 }
+
+func TestBuildPrintsReportOnFailure(t *testing.T) {
+	src := "default app\n" +
+		"task app {\n  deps = [bad]\n  command = [" + helper("append", "log.txt", "app") + "]\n}\n" +
+		"task bad {\n  command = [" + helper("fail") + "]\n}\n"
+	dir := writeBuild(t, src)
+	code, _, errb := run(t, dir, "build")
+	if code != ExitError {
+		t.Fatalf("code %d, stderr %q", code, errb)
+	}
+	for _, want := range []string{
+		"build report for app:\n",
+		"  bad: failed (exit status 3): ",
+		"fail\n",
+		"  app: not-run (dependency failed: bad)\n",
+		"summary: 0 ran, 0 restored, 0 skipped, 1 failed, 1 not-run\n",
+		"task \"bad\" failed",
+	} {
+		if !strings.Contains(errb, want) {
+			t.Fatalf("stderr missing %q:\n%s", want, errb)
+		}
+	}
+}
