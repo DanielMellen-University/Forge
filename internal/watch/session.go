@@ -20,7 +20,14 @@ func New(quiet time.Duration, observe func() (Project, error), build func(Projec
 }
 
 func (s *Session) Step(now time.Time) {
+	s.step(context.Background(), now)
+}
+
+func (s *Session) step(ctx context.Context, now time.Time) {
 	p, err := s.observe()
+	if ctx.Err() != nil {
+		return
+	}
 	if err != nil {
 		s.gate.pending = nil
 		if text := err.Error(); s.problem != text {
@@ -47,7 +54,7 @@ func (s *Session) Run(ctx context.Context, poll time.Duration) {
 	}
 	ticker := time.NewTicker(poll)
 	defer ticker.Stop()
-	s.Step(time.Now())
+	s.step(ctx, time.Now())
 	for {
 		select {
 		case <-ctx.Done():
@@ -58,7 +65,7 @@ func (s *Session) Run(ctx context.Context, poll time.Duration) {
 			}
 			// Measure the actual observation time, not an old queued tick
 			// from while the build was active.
-			s.Step(time.Now())
+			s.step(ctx, time.Now())
 		}
 	}
 }

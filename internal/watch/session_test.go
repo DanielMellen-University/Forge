@@ -106,3 +106,21 @@ func TestSourceEditDuringBuildIsNotSwallowed(t *testing.T) {
 		t.Fatalf("build observations: %v", values)
 	}
 }
+
+func TestCancellationDuringScanDoesNotStartABuild(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	scans := 0
+	s := New(0, func() (Project, error) {
+		scans++
+		cancel()
+		return Project{}, nil
+	}, func(Project) error {
+		t.Error("build started after cancellation")
+		return nil
+	}, func(err error) { t.Fatal(err) })
+	s.Run(ctx, time.Hour)
+	if scans != 1 {
+		t.Fatalf("got %d scans", scans)
+	}
+}
