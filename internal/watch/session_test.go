@@ -45,3 +45,29 @@ func TestFailedBuildDoesNotStopWatchOrRepeatUnchanged(t *testing.T) {
 		t.Fatalf("%d builds, errors %v", builds, errorsShown)
 	}
 }
+
+func TestBadObservationIsReportedOnceAndRestartsQuietWindow(t *testing.T) {
+	start := time.Unix(12, 0)
+	p := Project{Snapshot: Snapshot{BuildFile: "v1"}}
+	var problem error
+	builds, reports := 0, 0
+	s := New(time.Second, func() (Project, error) { return p, problem }, func(Project) error {
+		builds++
+		return nil
+	}, func(error) { reports++ })
+	s.Step(start)
+	p.Snapshot.BuildFile = "v2"
+	s.Step(start.Add(time.Second))
+	problem = errors.New("build file temporarily invalid")
+	s.Step(start.Add(2 * time.Second))
+	s.Step(start.Add(3 * time.Second))
+	problem = nil
+	s.Step(start.Add(4 * time.Second))
+	if builds != 1 || reports != 1 {
+		t.Fatalf("%d builds and %d reports before recovery debounce", builds, reports)
+	}
+	s.Step(start.Add(5 * time.Second))
+	if builds != 2 {
+		t.Fatalf("stable repair did not build: %d", builds)
+	}
+}
