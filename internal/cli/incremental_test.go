@@ -34,7 +34,12 @@ func TestBuildSkipsUpToDateTasks(t *testing.T) {
 		t.Fatalf("code %d, stderr %q", code, errb)
 	}
 	code, _, errb = run(t, dir, "build")
-	want := "forge: gen is up to date\nforge: app is up to date\nforge: app done\n"
+	want := "forge: gen is up to date\nforge: app is up to date\n" +
+		"build report for app:\n" +
+		"  gen: skipped (up to date)\n" +
+		"  app: skipped (up to date)\n" +
+		"summary: 0 ran, 0 restored, 2 skipped, 0 failed, 0 not-run\n" +
+		"forge: app done\n"
 	if code != ExitOK || errb != want {
 		t.Fatalf("code %d, stderr %q", code, errb)
 	}

@@ -1,9 +1,11 @@
 package run
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/DanielMellen-University/Forge/internal/buildfile"
 	"github.com/DanielMellen-University/Forge/internal/cache"
@@ -13,9 +15,11 @@ import (
 
 // taskResult is the outcome of one task that ran in a goroutine.
 type taskResult struct {
-	name  string
-	after state.TaskState
-	err   error
+	name       string
+	reason     string
+	durationMs int64
+	after      state.TaskState
+	err        error
 }
 
 // Build runs target and the tasks it needs, skipping tasks that are up
@@ -30,6 +34,7 @@ func (r *Runner) Build(f *buildfile.File, target string) ([]string, error) {
 	g := graph.Build(f)
 	order, err := g.Needed(target)
 	if err != nil {
+		r.lastReport = &Report{Target: target, Tasks: []TaskReport{}}
 		return nil, err
 	}
 	// One mutex guards both output streams, so parallel tasks cannot
@@ -38,10 +43,12 @@ func (r *Runner) Build(f *buildfile.File, target string) ([]string, error) {
 	rr := *r
 	rr.Stdout = &syncWriter{mu: mu, w: r.stdout()}
 	rr.Stderr = &syncWriter{mu: mu, w: r.stderr()}
-	return rr.build(f, g, order)
+	ran, err := rr.build(f, g, target, order)
+	r.lastReport = rr.lastReport
+	return ran, err
 }
 
-func (r *Runner) build(f *buildfile.File, g *graph.Graph, order []string) ([]string, error) {
+func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order []string) ([]string, error) {
 	st, warn := state.Load(r.Dir)
 	if warn != "" {
 		fmt.Fprintf(r.stderr(), "forge: %s\n", warn)
@@ -73,6 +80,10 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, order []string) ([]str
 	running := 0
 	var failed error
 	results := make(chan taskResult, len(order))
+	entries := map[string]TaskReport{}
+	record := func(e TaskReport) {
+		entries[e.Task] = e
+	}
 
 	// finish records a completed task and unblocks its dependents.
 	finish := func(name string) {
@@ -101,6 +112,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, order []string) ([]str
 			before, err := state.Snapshot(r.Dir, t)
 			if err != nil {
 				failed = fmt.Errorf("task %q: %w", name, err)
+				record(failedEntry(name, "", failed))
 				break
 			}
 			var saved *state.TaskState
@@ -108,7 +120,8 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, order []string) ([]str
 				saved = &s
 			}
 			key := r.cacheKey(t, before)
-			if state.Check(saved, before, upstreamRan(g, name, ran)) == "" {
+			reason := state.Check(saved, before, upstreamRan(g, name, ran))
+			if reason == "" {
 				// Backfill the cache for outputs that are already
 				// on disk, for example after the cache was cleared.
 				if key != "" && !cache.Has(r.Dir, key) {
@@ -117,6 +130,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, order []string) ([]str
 					}
 				}
 				fmt.Fprintf(r.stderr(), "forge: %s is up to date\n", name)
+				record(TaskReport{Task: name, Status: StatusSkipped, Reason: "up to date"})
 				finish(name)
 				continue
 			}
@@ -129,6 +143,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, order []string) ([]str
 					after, err := state.Snapshot(r.Dir, t)
 					if err != nil {
 						failed = fmt.Errorf("task %q: %w", name, err)
+						record(failedEntry(name, reason, failed))
 						break
 					}
 					after.Inputs = before.Inputs
@@ -136,20 +151,23 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, order []string) ([]str
 					if err := st.Save(r.Dir); err != nil {
 						fmt.Fprintf(r.stderr(), "forge: cannot save build state: %v\n", err)
 					}
+					record(TaskReport{Task: name, Status: StatusRestored, Reason: reason})
 					finish(name)
 					continue
 				}
 			}
 			fmt.Fprintf(r.stderr(), "forge: running %s\n", name)
 			running++
-			go func(name string, t *buildfile.Task, before state.TaskState, key string) {
+			go func(name string, t *buildfile.Task, before state.TaskState, key, reason string) {
+				start := time.Now()
+				elapsed := func() int64 { return time.Since(start).Milliseconds() }
 				if err := r.Task(t); err != nil {
-					results <- taskResult{name: name, err: err}
+					results <- taskResult{name: name, reason: reason, durationMs: elapsed(), err: err}
 					return
 				}
 				after, err := state.Snapshot(r.Dir, t)
 				if err != nil {
-					results <- taskResult{name: name, err: fmt.Errorf("task %q: %w", name, err)}
+					results <- taskResult{name: name, reason: reason, durationMs: elapsed(), err: fmt.Errorf("task %q: %w", name, err)}
 					return
 				}
 				// Inputs are recorded as they were before the run,
@@ -160,8 +178,8 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, order []string) ([]str
 						fmt.Fprintf(r.stderr(), "forge: cannot store %s in cache: %v\n", name, err)
 					}
 				}
-				results <- taskResult{name: name, after: after}
-			}(name, t, before, key)
+				results <- taskResult{name: name, reason: reason, durationMs: elapsed(), after: after}
+			}(name, t, before, key, reason)
 		}
 		if running == 0 {
 			break
@@ -172,16 +190,31 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, order []string) ([]str
 			if failed == nil {
 				failed = res.err
 			}
+			e := failedEntry(res.name, res.reason, res.err)
+			e.DurationMs = res.durationMs
+			record(e)
 			done++
 			continue
 		}
 		ran[res.name] = true
+		record(TaskReport{Task: res.name, Status: StatusRan, Reason: res.reason, DurationMs: res.durationMs})
 		st.Tasks[res.name] = res.after
 		if err := st.Save(r.Dir); err != nil {
 			fmt.Fprintf(r.stderr(), "forge: cannot save build state: %v\n", err)
 		}
 		finish(res.name)
 	}
+	report := &Report{Target: target, Tasks: []TaskReport{}}
+	for _, name := range order {
+		e, ok := entries[name]
+		if !ok {
+			e = TaskReport{Task: name, Status: StatusNotRun, Reason: notRunReason(g, name, entries)}
+			entries[name] = e
+		}
+		report.Tasks = append(report.Tasks, e)
+	}
+	report.summarize()
+	r.lastReport = report
 	var ranList []string
 	for _, name := range order {
 		if ran[name] {
@@ -228,4 +261,36 @@ func Dir(buildFile string) (string, error) {
 		return "", err
 	}
 	return filepath.Dir(abs), nil
+}
+
+// failedEntry builds the report entry for a task that failed,
+// naming the failing command and its exit status when the failure
+// came from a command.
+func failedEntry(name, reason string, err error) TaskReport {
+	e := TaskReport{Task: name, Status: StatusFailed, Reason: reason, Error: err.Error()}
+	var te *TaskError
+	if errors.As(err, &te) {
+		e.Command = te.Command
+		e.ExitStatus = te.ExitStatus
+	}
+	return e
+}
+
+// notRunReason explains why a task never started: a dependency
+// failed or did not run, or the build stopped after a failure
+// elsewhere before this task became ready.
+func notRunReason(g *graph.Graph, name string, entries map[string]TaskReport) string {
+	for _, e := range g.Deps(name) {
+		dep, ok := entries[e.Dep]
+		if !ok {
+			continue
+		}
+		if dep.Status == StatusFailed {
+			return "dependency failed: " + e.Dep
+		}
+		if dep.Status == StatusNotRun {
+			return "dependency did not run: " + e.Dep
+		}
+	}
+	return "build stopped after a failure"
 }
