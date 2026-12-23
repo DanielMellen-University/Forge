@@ -55,3 +55,20 @@ func TestJobsOneRunsInOrder(t *testing.T) {
 		t.Fatalf("log %q", got)
 	}
 }
+
+func TestParallelFailureStopsDependents(t *testing.T) {
+	src := "default all\n" +
+		"task all { deps = [after] }\n" +
+		"task after {\n  deps = [bad]\n  command = [" + helper("append", "log.txt", "after") + "]\n}\n" +
+		"task bad {\n  command = [" + helper("fail") + "]\n}\n" +
+		"task side {\n  command = [" + helper("sleep", "50") + "]\n}\n"
+	p := newProject(t, src)
+	// side is not needed by all, so only bad and its dependents run.
+	_, _, err := p.buildJobs("all", 4)
+	if err == nil || !strings.Contains(err.Error(), "task \"bad\" failed") {
+		t.Fatalf("err %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(p.dir, "log.txt")); err == nil {
+		t.Fatal("dependent ran after a failure")
+	}
+}
