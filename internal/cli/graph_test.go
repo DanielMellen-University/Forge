@@ -140,3 +140,35 @@ func TestGraphCycleOutputMatchesOrderWithoutPartialDrawing(t *testing.T) {
 		}
 	}
 }
+
+func TestGraphDoesNotExecuteTasksOrExposeInputsOrSettingValues(t *testing.T) {
+	dir := writeBuild(t, `default build
+setting KEY = "synthetic-setting-secret"
+task build {
+    inputs = ["generated/synthetic-path-secret"]
+    env TOKEN = setting KEY
+    env OTHER = "synthetic-env-secret"
+    command = ["a-command-that-does-not-exist", "synthetic-command-secret"]
+}
+task gen {
+    outputs = ["generated/synthetic-path-secret"]
+    command = ["also-does-not-exist"]
+}
+`)
+	for _, format := range []string{"text", "dot", "mermaid"} {
+		code, out, errb := run(t, dir, "graph", "--format", format)
+		if code != ExitOK || errb != "" || !strings.Contains(out, "build") ||
+			!strings.Contains(out, "gen") || !strings.Contains(out, "inferred") {
+			t.Fatalf("format=%s code=%d stdout=%q stderr=%q", format, code, out, errb)
+		}
+		for _, private := range []string{"synthetic-", "does-not-exist", "TOKEN", "OTHER", "KEY"} {
+			if strings.Contains(out, private) {
+				t.Fatalf("format %s exposed %q in %q", format, private, out)
+			}
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "forge.build" {
+		t.Fatalf("read-only graph changed the fixture: %v, %v", entries, err)
+	}
+}
