@@ -172,3 +172,34 @@ task gen {
 		t.Fatalf("read-only graph changed the fixture: %v, %v", entries, err)
 	}
 }
+
+func TestGraphFormatsAreIdenticalAcrossDeclarationOrderAndLineEndings(t *testing.T) {
+	first := writeBuild(t, `default app
+task app {
+    deps = [style, gén]
+    inputs = ["artifacts/**/*.log"]
+}
+task unused {}
+task style {}
+task gén {}
+task asset { outputs = ["artifacts/deep/results.log"] }
+`)
+	second := writeBuild(t, strings.ReplaceAll(`task asset { outputs = ["artifacts/deep/results.log"] }
+task gén {}
+task style {}
+task unused {}
+task app {
+    deps = [gén, style]
+    inputs = ["artifacts/**/*.log"]
+}
+default app
+`, "\n", "\r\n"))
+	for _, format := range []string{"text", "dot", "mermaid"} {
+		codeA, outA, errA := run(t, first, "graph", "--format", format)
+		codeB, outB, errB := run(t, second, "graph", "--format", format)
+		if codeA != ExitOK || codeB != ExitOK || errA != "" || errB != "" || outA != outB ||
+			strings.ContainsRune(outA, '\r') || !strings.Contains(outA, "gén") {
+			t.Fatalf("format=%s A=(%d,%q,%q), B=(%d,%q,%q)", format, codeA, outA, errA, codeB, outB, errB)
+		}
+	}
+}
