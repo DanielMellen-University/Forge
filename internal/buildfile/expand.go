@@ -1,0 +1,97 @@
+package buildfile
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"path"
+	"slices"
+	"strings"
+)
+
+// ExpandInputs resolves inputs to unique, sorted, slash-separated paths.
+// Literal inputs remain in the set, even when they do not exist.
+func ExpandInputs(fsys fs.FS, inputs []Value) ([]string, error) {
+	seen := make(map[string]bool, len(inputs))
+	dirs := map[string][]fs.DirEntry{}
+	for _, input := range inputs {
+		cleaned := CleanPath(input.Text)
+		if !IsInputPattern(cleaned) {
+			seen[cleaned] = true
+			continue
+		}
+		walk := expansion{fsys: fsys, parts: strings.Split(cleaned, "/"), matches: seen, dirs: dirs, visited: map[visit]bool{}}
+		if err := walk.expand(".", 0); err != nil {
+			return nil, errorf(input.Pos, "cannot expand input pattern %q: %v", input.Text, err)
+		}
+	}
+	paths := make([]string, 0, len(seen))
+	for file := range seen {
+		paths = append(paths, file)
+	}
+	slices.Sort(paths)
+	return paths, nil
+}
+
+type visit struct {
+	dir   string
+	index int
+}
+
+type expansion struct {
+	fsys    fs.FS
+	parts   []string
+	matches map[string]bool
+	dirs    map[string][]fs.DirEntry
+	visited map[visit]bool
+}
+
+// expand walks only directories that match the next segment,
+// rather than enumerating the entire build folder for every pattern.
+func (e *expansion) expand(dir string, index int) error {
+	key := visit{dir, index}
+	if e.visited[key] {
+		return nil
+	}
+	e.visited[key] = true
+	part, last := e.parts[index], index == len(e.parts)-1
+	if part == "**" && !last {
+		if err := e.expand(dir, index+1); err != nil {
+			return err
+		}
+	}
+	entries, ok := e.dirs[dir]
+	if !ok {
+		var err error
+		entries, err = fs.ReadDir(e.fsys, dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			entries = nil
+		} else if err != nil {
+			return fmt.Errorf("read %q: %w", dir, err)
+		}
+		e.dirs[dir] = entries
+	}
+	for _, entry := range entries {
+		if dir == "." && isForgeStateRoot(entry.Name()) {
+			continue
+		}
+		if part != "**" && !matchSegment(part, entry.Name()) {
+			continue
+		}
+		file := path.Join(dir, entry.Name())
+		if entry.IsDir() {
+			if part == "**" {
+				if err := e.expand(file, index); err != nil {
+					return err
+				}
+			} else if !last {
+				if err := e.expand(file, index+1); err != nil {
+					return err
+				}
+			}
+		} else if last && entry.Type().IsRegular() {
+			e.matches[file] = true
+		}
+	}
+	return nil
+}

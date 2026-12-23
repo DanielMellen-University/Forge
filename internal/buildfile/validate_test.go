@@ -63,3 +63,10 @@ func TestValidateEmptyProgram(t *testing.T) {
 	wantErrors(t, "task a {\n  command = [\"\", \"x\"]\n}\n",
 		`t.build:2:14: command in task "a" has an empty program name`)
 }
+
+func TestValidateRecursiveInputPattern(t *testing.T) {
+	wantErrors(t, "task app { inputs = [\"src/**/*.go\", \"src/a*b.go\"] }\n")
+	wantErrors(t, "task app {\n  inputs = [\"src/**.go\", \"src/***/x\"]\n}\n",
+		"t.build:2:13: inputs of task \"app\": recursive wildcard '**' must be a whole path segment: \"src/**.go\"",
+		"t.build:2:26: inputs of task \"app\": recursive wildcard '**' must be a whole path segment: \"src/***/x\"")
+}

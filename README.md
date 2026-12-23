@@ -25,6 +25,7 @@ Commands:
   list       List the tasks in the build file
   order      Show the order tasks would run in
   cache      Show or clear the output cache
+  watch      Rebuild when inputs change
   help       Show this help
   version    Show the forge version
 ```
@@ -130,6 +131,30 @@ forge: hello done
 
 A changed input or command gives a different key, so the task reruns and stores a fresh entry. Restoring counts as up to date for tasks that depend on it. Use `--no-cache` to bypass the cache for one build, `forge cache` to see how much it holds, and `forge cache clear` to empty it. The cache assumes a task's declared outputs capture everything it produces; a task with side effects beyond its outputs should not rely on being restored. A task with no outputs is skipped while its inputs and commands are unchanged, and a task with no inputs is skipped while its outputs and commands are unchanged. If the state file is missing or damaged, every needed task runs once and a new state file is written. [DESIGN.md](DESIGN.md) lists the exact rules.
 
+
+## Watch mode
+
+Run the build once and keep checking its inputs until you press Ctrl+C:
+
+```sh
+forge watch
+forge watch app -f path/to/forge.build -j 2
+```
+
+Watch mode uses the same incremental build as `forge build`.
+It checks the selected task and its dependencies, including wildcard
+matches that appear or disappear. The build file is watched too, so you can
+edit a task or fix a configuration error without restarting. Forge reports
+build failures and tries again when an input or the build file changes.
+
+Forge scans every 250 ms and waits for a 200 ms quiet period before a
+rebuild. Multiple writes from a single save coalesce when they fall
+within that period. Use `--poll 1s` for larger trees or `--debounce 500ms`
+for slower generators. The quiet period starts when a change is observed.
+Declared outputs of the tasks being watched are not watched as sources;
+this avoids rebuilding in response to Forge's own generated files.
+
+
 ## Build files
 
 ```
@@ -154,6 +179,22 @@ task hello {
 - `deps` lists tasks that must finish first.
 - `inputs` and `outputs` are paths relative to the build file, written with `/` on every platform.
 - `command` is a program and its arguments. Repeat it to run several commands in order.
+
+### Input file patterns
+
+Quote file patterns in `inputs`: `inputs = ["src/*.go", "assets/**/*.json"]`.
+`*` matches within one path segment, and a whole `**` segment matches
+zero or more directories. Matching is case-sensitive on Linux and Windows.
+Use `/` separators regardless of platform. Brace groups, brackets, and `?`
+are not wildcards.
+
+A pattern matches regular files, not directories or symbolic links. A
+pattern with no matches contributes no inputs; literal missing paths keep
+their existing behavior. Wildcard scans ignore Forge's own root `.forge/`
+state. If a matching file is added, removed, or edited, the next build
+reruns the task. A pattern can also depend on another task's declared
+output, even before that file exists.
+
 
 [DESIGN.md](DESIGN.md) describes the full format, and [examples/hello](examples/hello) has a complete example. [BACKLOG.md](BACKLOG.md) lists the planned work.
 

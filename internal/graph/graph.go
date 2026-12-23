@@ -37,15 +37,27 @@ func Build(f *buildfile.File) *Graph {
 // addImplicitEdges makes a task depend on the task that produces one of
 // its inputs, unless that dependency is already listed.
 func (g *Graph) addImplicitEdges() {
+	type output struct{ path, task string }
+	var declared []output
 	producer := map[string]string{}
 	for _, t := range g.file.Tasks {
 		for _, o := range t.Outputs {
-			producer[buildfile.CleanPath(o.Text)] = t.Name
+			file := buildfile.CleanPath(o.Text)
+			producer[file] = t.Name
+			declared = append(declared, output{file, t.Name})
 		}
 	}
 	for _, t := range g.file.Tasks {
 		for _, in := range t.Inputs {
 			key := buildfile.CleanPath(in.Text)
+			if buildfile.IsInputPattern(key) {
+				for _, o := range declared {
+					if o.task != t.Name && !g.hasDep(t.Name, o.task) && buildfile.MatchInput(key, o.path) {
+						g.deps[t.Name] = append(g.deps[t.Name], Edge{Dep: o.task, Input: o.path})
+					}
+				}
+				continue
+			}
 			p, ok := producer[key]
 			if !ok || p == t.Name || g.hasDep(t.Name, p) {
 				continue

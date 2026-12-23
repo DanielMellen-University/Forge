@@ -45,6 +45,29 @@ Commands are argument lists, not shell lines. Forge will start the program direc
 
 Inputs and outputs are paths relative to the folder that holds the build file, and always use `/` as the separator. Absolute paths, drive letters, backslashes, and `..` elements are rejected. `.` elements, repeated slashes, and a trailing slash are ignored when paths are compared, so `./bin/app` and `bin/app` name the same file.
 
+### Input patterns
+
+Only `inputs` interpret wildcard characters. `*` matches zero or more
+characters within a single slash-delimited segment. A segment equal to
+`**` matches zero or more directory levels; a terminal `**` matches
+regular files beneath the preceding directory (not the directory itself).
+Recursive stars embedded in a segment are rejected. Other characters
+are literal; matching is case sensitive. All pattern paths follow the
+same relative path rules as literal inputs.
+
+Graph construction matches patterns against declared output paths
+without consulting the file system. Matching outputs imply dependencies
+in build file and output order. An explicit dependency still wins over
+an inferred one, and a task cannot infer a dependency on itself.
+
+After those producers finish, Forge expands a task's patterns relative
+to the build file's folder. Expansion does not follow symbolic links
+or select non-regular files or the root `.forge` state directory.
+Paths are cleaned, deduplicated, and sorted before content hashing.
+No matches means an empty contribution; unreadable directories report
+a build error with the pattern's location rather than silently looking
+empty. Literal inputs, including missing ones, are unchanged.
+
 ### Errors
 
 Every build file error names its location as `file:line:column`, with columns counted in characters:
@@ -68,7 +91,6 @@ These names are not accepted yet, and adding them later does not change existing
 
 - Top level `profile` blocks for build profiles such as debug and release, and a `settings` block or top level keys for options such as the concurrency limit.
 - An `env` key in a task, and file level environment settings.
-- Glob patterns such as `src/*.go` in `inputs`. They are valid paths today and will gain pattern meaning.
 - A task key naming the working folder for its commands, if needed.
 
 Dependencies between tasks come from `deps` and from an input of one task matching an output of another. Both feed the dependency graph.
@@ -88,7 +110,7 @@ Dependencies between tasks come from `deps` and from an input of one task matchi
 The graph has one node per task. An edge from a task to a dependency means the dependency runs first. Edges come from two places:
 
 - Each name in `deps`.
-- Each input that is an output of another task, compared after `CleanPath`. A task that lists its own output as an input gets no edge to itself.
+- Each literal input or input pattern that matches an output of another task, compared after `CleanPath`. A task that lists its own output as an input gets no edge to itself.
 
 When the same dependency is both written in `deps` and implied by an input, it is kept once, as the explicit one.
 
@@ -136,7 +158,7 @@ The build stops at the first command that fails or cannot be started. The error 
 ```
 
 - `commands` is a SHA-256 of the task's commands in order, with each argument stored with its length so different argument splits never collide.
-- `inputs` maps each declared input to the SHA-256 of its contents as they were just before the run.
+- `inputs` maps each literal input or expanded file to the SHA-256 of its contents as they were just before the run.
 - `outputs` maps each declared output to the SHA-256 of its contents just after the run.
 
 Paths are stored cleaned and with `/` separators, so `./src/main.go` and `src/main.go` are the same entry and a state file means the same thing on Linux and Windows. Only contents are hashed, never modification times, so an edit made in the same second as the last build is still detected. A file that does not exist is recorded as `"missing"`. A declared input or output that is a directory is an error.
@@ -151,8 +173,8 @@ The needed tasks are checked in run order. A task is up to date, and skipped, on
 
 1. There is no saved record for the task.
 2. The task's commands differ from the saved command hash.
-3. The set of declared inputs differs from the saved set.
-4. A declared input is missing now but was present after the last run, or its contents differ from the saved hash.
+3. The set of resolved input paths differs from the saved set.
+4. A literal input is missing now but was present after the last run, or a file’s contents differ from the saved hash.
 5. The set of declared outputs differs from the saved set.
 6. A declared output is missing now, or its contents differ from the saved hash.
 7. A dependency of the task, through `deps` or through an input it produces, ran in this build.
@@ -173,7 +195,7 @@ Skipped tasks print `forge: <task> is up to date` instead of `forge: running <ta
 
 - Parallel runs check and run independent tasks at the same time, up to a concurrency limit. One coordinator goroutine owns the state file and the ready queue; task goroutines only run commands. See the parallel runs section.
 - The output cache keys stored outputs by the same input and command hashes, and restores outputs that were deleted instead of rebuilding them. See the output cache section.
-- Input patterns will expand to file lists before hashing, and the saved input set will then include every matched file.
+- Input patterns expand to file lists before hashing, and the saved input set includes every matched file.
 - The build report will use the reasons above to explain why each task ran or was skipped.
 
 ## Parallel runs
@@ -193,3 +215,23 @@ After a task runs successfully, forge copies its declared outputs into `.forge/c
 On a build, a task that is not up to date first tries the cache. A hit restores each output through a temporary file in its own folder, records the task in the state file, and counts as up to date for dependents, so deleting an output and rebuilding does not rerun the tasks downstream of it. A miss, including a damaged entry or stored contents that no longer match their hash, runs the task as usual. A task whose outputs are already on disk backfills a missing cache entry while it is skipped, so clearing the cache does not force a rerun to refill it.
 
 Tasks with no outputs are never cached, and a task that does not create a declared output stores nothing. The cache assumes declared outputs capture everything a task produces. `--no-cache` turns both reading and writing off for one build. `forge cache` reports the entry count and size, and `forge cache clear` removes every entry.
+## Watch mode
+
+Watch is a serial polling coordinator around the regular incremental
+runner. Each observation parses the exact bytes used as the build-file
+fingerprint and expands the selected dependency closure's source inputs.
+It uses the existing portable wildcard expansion and file content hashes,
+so an added wildcard match or a same-size edit changes the snapshot.
+Declared outputs of reachable tasks are excluded from the watch source
+set. The runner handles their ordering and rebuild decisions.
+
+The first valid observation runs a build. Subsequent snapshots must stay
+unchanged for the configured quiet period before another build attempt.
+Returning to the last attempted snapshot drops a pending change. An
+unreadable or invalid observation breaks the quiet period and its
+diagnostic is printed only once until the observation changes or recovers.
+Build errors do not exit the watch or repeat on an unchanged snapshot.
+The baseline is the attempted pre-build snapshot, so source edits during
+a build are visible on the next scan. Polls and builds never overlap,
+and Ctrl+C stops after any active build returns. Tests advance logical
+observation times explicitly instead of depending on wall-clock delays.
