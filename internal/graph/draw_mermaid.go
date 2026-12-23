@@ -13,6 +13,13 @@ func (d Drawing) Mermaid() string {
 	for i, node := range d.Nodes {
 		fmt.Fprintf(&out, "  n%d[\"%s\"]\n", i, mermaidLabel(drawingLabel(node)))
 	}
+	d.eachRenderedEdge(func(prerequisite, dependent int, inferred bool) {
+		if inferred {
+			fmt.Fprintf(&out, "  n%d -. inferred .-> n%d\n", prerequisite, dependent)
+		} else {
+			fmt.Fprintf(&out, "  n%d --> n%d\n", prerequisite, dependent)
+		}
+	})
 	return out.String()
 }
 
