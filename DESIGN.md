@@ -16,10 +16,12 @@ A project is described by a file named `forge.build` in its root folder. The fil
 
 ```
 file       = { newline | statement } ;
-statement  = default | task ;
+statement  = default | setting | task ;
 default    = "default" value newline ;
+setting    = "setting" settingName "=" value newline ;
 task       = "task" identifier "{" { newline | field } "}" newline ;
-field      = key "=" list ( newline | before "}" ) ;
+field      = ( key "=" list | "env" envName "=" envValue ) ( newline | before "}" ) ;
+envValue   = value | "setting" settingName [ "default" value ] ;
 key        = "deps" | "inputs" | "outputs" | "command" ;
 list       = "[" [ value { ( "," | newline ) value } [ "," ] ] "]" ;
 ```
@@ -31,15 +33,34 @@ Lists may span lines, items may be separated by commas or newlines, and a traili
 | Item | Meaning |
 | --- | --- |
 | `default name` | The task built when no task is named. Optional, at most once. |
+| `setting name = value` | Declares a project setting; its name is case-sensitive. |
 | `task name { ... }` | Declares a task. Names are unique within a file. |
 | `deps = [...]` | Tasks that must finish before this one starts. |
 | `inputs = [...]` | Files the task reads. |
 | `outputs = [...]` | Files the task writes. Each output belongs to at most one task. |
+| `env NAME = value` | Assigns a task-local environment variable. A setting reference can use a fallback. |
 | `command = [...]` | One command as an argument list. May be repeated; commands run in order. |
 
 A task with no commands is allowed. It can group other tasks through `deps`.
 
 Commands are argument lists, not shell lines. Forge will start the program directly, so a build file behaves the same on Linux and Windows and needs no quoting rules for a shell.
+
+### Setting resolution
+
+Setting names use ASCII letters, digits, underscores, periods and
+hyphens, and start with a letter or underscore. Task environment names
+use only ASCII letters, digits and underscores and must also start with
+a letter or underscore. Environment names within a task are unique
+case-insensitively for consistent builds on Windows and Linux.
+
+In an environment assignment, bare `setting` starts a reference;
+quote it to assign that word literally. A reference may use a declaration
+later in the file, or it must have a `default`. Values may be empty,
+but not contain NUL. CLI overrides take precedence over declarations,
+which take precedence over the individual binding's fallback. Undefined
+CLI names are errors. Resolution happens before executing the build;
+only explicitly bound settings affect a task. Task assignments overlay
+the normal inherited environment without modifying it for other tasks.
 
 ### Paths
 
@@ -84,13 +105,13 @@ Syntax errors stop at the first problem. Validation runs after a successful pars
 - an input or output path that breaks the path rules
 - an output listed twice, or claimed by two tasks
 - a command whose program name is empty
+- duplicate or invalid setting and environment names, invalid references, and NUL values
 
 ### Reserved for later items
 
 These names are not accepted yet, and adding them later does not change existing files:
 
 - Top level `profile` blocks for build profiles such as debug and release, and a `settings` block or top level keys for options such as the concurrency limit.
-- An `env` key in a task, and file level environment settings.
 - A task key naming the working folder for its commands, if needed.
 
 Dependencies between tasks come from `deps` and from an input of one task matching an output of another. Both feed the dependency graph.
@@ -102,8 +123,8 @@ Dependencies between tasks come from `deps` and from an input of one task matchi
 - `internal/buildfile`: lexer, parser, syntax tree, validation, and path rules.
 - `internal/graph`: dependency graph, run order, and cycle reporting.
 - `internal/run`: runs task commands and decides which tasks are up to date.
-- `internal/state`: file and command hashes, and the saved build state in `.forge/state.json`.
-- `internal/cache`: the output cache in `.forge/cache`, keyed by command and input contents.
+- `internal/state`: file and execution hashes, and the saved build state in `.forge/state.json`.
+- `internal/cache`: the output cache in `.forge/cache`, keyed by execution and input contents.
 
 ## Dependency graph
 
@@ -172,7 +193,7 @@ If the state file is missing, the build starts with an empty state. If it cannot
 The needed tasks are checked in run order. A task is up to date, and skipped, only when none of the following is true. Otherwise it runs. The checks are made in this order, and the first one that matches gives the reason:
 
 1. There is no saved record for the task.
-2. The task's commands differ from the saved command hash.
+2. The task's command arguments or effective configured environment differ from the saved execution hash.
 3. The set of resolved input paths differs from the saved set.
 4. A literal input is missing now but was present after the last run, or a file’s contents differ from the saved hash.
 5. The set of declared outputs differs from the saved set.
@@ -194,7 +215,7 @@ Skipped tasks print `forge: <task> is up to date` instead of `forge: running <ta
 ### Later items
 
 - Parallel runs check and run independent tasks at the same time, up to a concurrency limit. One coordinator goroutine owns the state file and the ready queue; task goroutines only run commands. See the parallel runs section.
-- The output cache keys stored outputs by the same input and command hashes, and restores outputs that were deleted instead of rebuilding them. See the output cache section.
+- The output cache keys stored outputs by the same input and execution hashes, and restores outputs that were deleted instead of rebuilding them. See the output cache section.
 - Input patterns expand to file lists before hashing, and the saved input set includes every matched file.
 
 ## Parallel runs
@@ -209,7 +230,7 @@ When a task fails, no new task starts. Tasks already running are allowed to fini
 
 ## Output cache
 
-After a task runs successfully, forge copies its declared outputs into `.forge/cache/<key>/`, with a `manifest.json` naming each output, its content hash, and its permission bits. The key is a SHA-256 over the task name, the command hash, every input path and content hash, the declared output paths, and any extra settings the caller adds, such as environment or profile in later items. Entries are written to a temporary folder and renamed into place, so a reader never sees a half written entry, and two tasks storing the same key keep the first entry.
+After a task runs successfully, forge copies its declared outputs into `.forge/cache/<key>/`, with a `manifest.json` naming each output, its content hash, and its permission bits. The key is a SHA-256 over the task name, the execution hash, every input path and content hash, the declared output paths, and any extra strings for future build dimensions. The execution hash includes sorted, length-framed effective environment assignments after the command arguments, but state and manifest files do not store the raw values. Tasks with no configured environment keep the same digest as earlier versions. Entries are written to a temporary folder and renamed into place, so a reader never sees a half written entry, and two tasks storing the same key keep the first entry.
 
 On a build, a task that is not up to date first tries the cache. A hit restores each output through a temporary file in its own folder, records the task in the state file, and counts as up to date for dependents, so deleting an output and rebuilding does not rerun the tasks downstream of it. A miss, including a damaged entry or stored contents that no longer match their hash, runs the task as usual. A task whose outputs are already on disk backfills a missing cache entry while it is skipped, so clearing the cache does not force a rerun to refill it.
 
