@@ -40,3 +40,18 @@ func TestParallelIndependentTasksOverlap(t *testing.T) {
 		t.Fatalf("ran %v", ran)
 	}
 }
+
+func TestJobsOneRunsInOrder(t *testing.T) {
+	src := "default all\n" +
+		"task all { deps = [b, a] }\n" +
+		"task a {\n  command = [" + helper("append", "log.txt", "a") + "]\n}\n" +
+		"task b {\n  command = [" + helper("append", "log.txt", "b") + "]\n}\n"
+	p := newProject(t, src)
+	if _, _, err := p.buildJobs("all", 1); err != nil {
+		t.Fatal(err)
+	}
+	// Declaration order wins among ready tasks, not deps order.
+	if got := p.read("log.txt"); got != "a\nb\n" {
+		t.Fatalf("log %q", got)
+	}
+}
