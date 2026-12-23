@@ -88,3 +88,21 @@ func TestRunStopsOnCancellationWithoutWaitingForATick(t *testing.T) {
 		t.Fatalf("got %d builds and %d scans", builds, scans)
 	}
 }
+
+func TestSourceEditDuringBuildIsNotSwallowed(t *testing.T) {
+	p := Project{Snapshot: Snapshot{Inputs: map[string]string{"input": "initial"}}}
+	var values []string
+	s := New(time.Second, func() (Project, error) { return p, nil }, func(built Project) error {
+		values = append(values, built.Snapshot.Inputs["input"])
+		p.Snapshot.Inputs = map[string]string{"input": "edited"}
+		return nil
+	}, func(err error) { t.Fatal(err) })
+	now := time.Unix(12, 0)
+	s.Step(now)
+	s.Step(now.Add(time.Second))
+	s.Step(now.Add(2 * time.Second))
+	s.Step(now.Add(3 * time.Second))
+	if !slices.Equal(values, []string{"initial", "edited"}) {
+		t.Fatalf("build observations: %v", values)
+	}
+}
