@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"flag"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -32,5 +34,17 @@ func TestMalformedSettingFlagDoesNotEchoInput(t *testing.T) {
 		if !done || code != ExitUsage || !strings.Contains(stderr.String(), "--set:") || strings.Contains(stderr.String(), "sensitive-placeholder") {
 			t.Fatalf("invalid --set: exit %d, stderr %q", code, &stderr)
 		}
+	}
+}
+
+func TestBuildCLIInjectsOverrideAfterTaskName(t *testing.T) {
+	dir := writeBuild(t, "setting mode = file\ntask app {\n env FORGE_TEST_MODE = setting mode default fallback\n command = ["+helper("envwrite", "FORGE_TEST_MODE", "mode.txt")+"]\n}\n")
+	code, out, stderr := run(t, dir, "build", "app", "--set", "mode=sample CLI value")
+	if code != ExitOK || strings.Contains(out+stderr, "sample CLI value") {
+		t.Fatalf("exit %d, output %q, stderr %q", code, out, stderr)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "mode.txt"))
+	if err != nil || string(got) != "sample CLI value" {
+		t.Fatalf("mode.txt = %q, %v", got, err)
 	}
 }

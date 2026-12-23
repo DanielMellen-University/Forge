@@ -16,6 +16,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	file := fileFlag(fs)
 	jobs := fs.Int("j", 0, "most tasks to run at once, 0 for automatic")
 	fs.IntVar(jobs, "jobs", 0, "most tasks to run at once, 0 for automatic")
+	settings := settingsFlag(fs)
 	noCache := fs.Bool("no-cache", false, "do not read or write the output cache")
 	report := fs.String("report", "text", "build report format: text, json, or none")
 	rest, done, code := parseFlagsAnywhere(fs, args, stderr, "j", "jobs", "report")
@@ -48,7 +49,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return ExitError
 	}
-	r := &runner.Runner{Dir: dir, Stdout: stdout, Stderr: stderr, Jobs: *jobs, NoCache: *noCache}
+	r := &runner.Runner{Dir: dir, Stdout: stdout, Stderr: stderr, Jobs: *jobs, NoCache: *noCache, Settings: *settings}
 	if _, err := r.Build(f, target); err != nil {
 		printReport(*report, r.LastReport(), stdout, stderr)
 		var c *graph.CycleError
