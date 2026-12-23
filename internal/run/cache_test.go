@@ -61,3 +61,20 @@ func TestCacheMissOnInputChange(t *testing.T) {
 		t.Fatalf("ran %v, bin/app %q", ran, p.read("bin/app"))
 	}
 }
+
+func TestCacheRestoresWithoutState(t *testing.T) {
+	p := cacheProject(t)
+	p.wantRan("app", "gen", "app")
+	if err := os.Remove(filepath.Join(p.dir, ".forge", "state.json")); err != nil {
+		t.Fatal(err)
+	}
+	p.remove("bin/app")
+	ran, log := p.build("app")
+	// gen restores from cache; app then restores too, nothing runs.
+	if len(ran) != 0 {
+		t.Fatalf("ran %v\n%s", ran, log)
+	}
+	if p.read("bin/app") != "1" {
+		t.Fatal("wrong restored contents")
+	}
+}
