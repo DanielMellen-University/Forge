@@ -43,3 +43,23 @@ func TestMatchInputSingleLevel(t *testing.T) {
 		}
 	}
 }
+
+func TestMatchInputRecursive(t *testing.T) {
+	for _, tc := range []struct {
+		input, file string
+		want        bool
+	}{
+		{"src/**/*.go", "src/main.go", true},
+		{"src/**/*.go", "src/nested/deep/main.go", true},
+		{"src/**/*.go", "other/nested/main.go", false},
+		{"src/**/*.go", "src/nested/deep/main.txt", false},
+		{"**/test/**/a.go", "test/a.go", true},
+		{"**/test/**/a.go", "src/test/one/two/a.go", true},
+		{"**/test/**/a.go", "src/test/one/b.go", false},
+		{"src/**", "src/a/b.txt", true},
+	} {
+		if got := MatchInput(tc.input, tc.file); got != tc.want {
+			t.Errorf("MatchInput(%q, %q) = %t, want %t", tc.input, tc.file, got, tc.want)
+		}
+	}
+}

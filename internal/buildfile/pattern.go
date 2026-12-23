@@ -34,13 +34,22 @@ func IsInputPattern(input string) bool {
 func MatchInput(input, file string) bool {
 	parts := strings.Split(CleanPath(input), "/")
 	names := strings.Split(CleanPath(file), "/")
-	if len(parts) != len(names) {
-		return false
-	}
-	for i, part := range parts {
-		if !matchSegment(part, names[i]) {
-			return false
+	// prev[j] means that the pattern prefix already matched the first
+	// j names. A recursive star may consume no name, or one more name
+	// while remaining on the same pattern segment.
+	prev := make([]bool, len(names)+1)
+	next := make([]bool, len(names)+1)
+	prev[0] = true
+	for _, part := range parts {
+		next[0] = part == "**" && prev[0]
+		for j, name := range names {
+			if part == "**" {
+				next[j+1] = prev[j+1] || next[j]
+			} else {
+				next[j+1] = prev[j] && matchSegment(part, name)
+			}
 		}
+		prev, next = next, prev
 	}
-	return true
+	return prev[len(names)]
 }
