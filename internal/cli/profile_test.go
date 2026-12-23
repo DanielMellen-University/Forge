@@ -118,3 +118,37 @@ task app {
 		}
 	}
 }
+
+func TestProfileDefaultChangesCommandSelectionAndExplicitTargetWins(t *testing.T) {
+	dir := writeBuild(t, `default dev
+profile debug { default dev }
+profile release { default package }
+task dev {
+    outputs = ["{{out}}/development.txt"]
+    command = [`+helper("touch", "{{out}}/development.txt")+`]
+}
+task package {
+    outputs = ["{{out}}/package.txt"]
+    command = [`+helper("touch", "{{out}}/package.txt")+`]
+}
+`)
+	for _, step := range []struct {
+		args         []string
+		task, output string
+	}{
+		{[]string{"build", "--profile", "debug"}, "dev", "debug/development.txt"},
+		{[]string{"build", "--profile", "release"}, "package", "release/package.txt"},
+		{[]string{"build", "dev", "--profile", "release"}, "dev", "release/development.txt"},
+	} {
+		code, _, stderr := run(t, dir, step.args...)
+		if code != ExitOK || !strings.Contains(stderr, "running "+step.task) {
+			t.Fatalf("%v: code=%d stderr=%q", step.args, code, stderr)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "forge-out", filepath.FromSlash(step.output))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "forge-out", "debug", "package.txt")); !os.IsNotExist(err) {
+		t.Fatalf("release root ran in debug: %v", err)
+	}
+}
