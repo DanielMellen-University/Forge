@@ -15,6 +15,7 @@ func cacheProject(t *testing.T) *project {
 		"task gen {\n  inputs = [\"v.txt\"]\n  outputs = [\"gen.txt\"]\n  command = [" + helper("copy", "v.txt", "gen.txt") + "]\n}\n" +
 		"task app {\n  inputs = [\"gen.txt\"]\n  outputs = [\"bin/app\"]\n  command = [" + helper("copy", "gen.txt", "bin/app") + "]\n}\n"
 	p := newProject(t, src)
+	p.cache = true
 	p.write("v.txt", "1")
 	return p
 }
