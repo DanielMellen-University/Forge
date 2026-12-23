@@ -121,7 +121,7 @@ forge: hello done
 Forge records each task after it runs successfully in `.forge/state.json`, next to the build file. Add `.forge/` to your `.gitignore`. A task runs again when any of these is true:
 
 - it has not run successfully before
-- its commands changed
+- its commands or configured task environment changed
 - its list of inputs changed, or an input's contents changed
 - its list of outputs changed, or an output is missing or its contents changed
 - a task it depends on ran in this build
@@ -130,7 +130,7 @@ Files are compared by their contents, not by modification time.
 
 ### Output cache
 
-When a task runs, forge stores its outputs in `.forge/cache` under a content key made from the task name, its commands, and the contents of its inputs. If the outputs are later deleted, or the build state is lost, but the key still matches, forge restores the outputs instead of running the task:
+When a task runs, forge stores its outputs in `.forge/cache` under a content key made from the task name, its commands, its configured environment, the contents of its inputs, and its declared output paths. If the outputs are later deleted, or the build state is lost, but the key still matches, forge restores the outputs instead of running the task:
 
 ```
 forge: hello restored from cache
@@ -205,6 +205,54 @@ task hello {
 - `deps` lists tasks that must finish first.
 - `inputs` and `outputs` are paths relative to the build file, written with `/` on every platform.
 - `command` is a program and its arguments. Repeat it to run several commands in order.
+
+
+### Environment and settings
+
+Use a literal task environment value or bind an environment variable to a named setting:
+
+```
+setting mode = release
+default app
+
+task app {
+    env APP_MODE = setting mode default debug
+    env APP_STYLE = "plain"
+    command = ["go", "run", "./app"]
+}
+```
+
+Both `forge build` and `forge watch` accept repeatable `--set NAME=VALUE`
+options. For example, `forge build app --set mode=test` passes
+`APP_MODE=test` to the app. The last override for a name wins. `--set mode=`
+explicitly sets an empty value.
+
+Precedence is **CLI override → build-file setting → task fallback**. In the
+example, the app gets `release` without an override; remove the setting
+declaration to use `debug`. An override must name a declared setting or a
+setting referenced by a task with a fallback. Literal assignments like
+`APP_STYLE` are not overridden through `--set`.
+
+The environment is inherited from Forge, with the task's explicit
+assignments applied only to its child processes. Settings are not exported
+by themselves, and values are neither shell-expanded nor interpolated into
+commands. The parent process's `PATH` is used to find the command; an
+assigned `PATH` affects the child after it starts.
+
+Only a task's effective configured environment affects its rebuild and
+cache keys. Unused settings and ordinary inherited environment are not
+tracked. Forge does not print the assignments or store their raw values in
+state or cache metadata, but tasks can print them or write them into
+cacheable outputs. Do not put secrets in committed build files, shell
+history, or generated artifacts.
+
+Try the runnable [settings example](examples/settings):
+
+```sh
+forge build -f examples/settings/forge.build --set greeting=Hello
+```
+
+This writes `Hello, Forge!` to `examples/settings/bin/message.txt`.
 
 ### Input file patterns
 

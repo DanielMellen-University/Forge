@@ -24,6 +24,9 @@ type Runner struct {
 	// NoCache turns off the output cache: tasks always run when they
 	// are out of date, and their outputs are not stored.
 	NoCache bool
+	// Settings overrides values declared or referenced in the build file.
+	// Build resolves them once before running any task.
+	Settings map[string]string
 	// lastReport is the report of the most recent Build.
 	lastReport *Report
 }
@@ -68,13 +71,21 @@ func (e *TaskError) Unwrap() error { return e.Err }
 
 // Task runs the commands of t in order and stops at the first failure.
 func (r *Runner) Task(t *buildfile.Task) error {
+	env, err := buildfile.ResolveEnvironment(t, nil)
+	if err != nil {
+		return err
+	}
+	return r.task(t, env)
+}
+
+func (r *Runner) task(t *buildfile.Task, env []string) error {
 	for _, c := range t.Commands {
 		args := make([]string, len(c.Args))
 		for i, a := range c.Args {
 			args[i] = a.Text
 		}
 		fmt.Fprintf(r.stderr(), "  %s\n", quoteArgs(args))
-		if err := r.command(args); err != nil {
+		if err := r.command(args, env); err != nil {
 			te := &TaskError{Task: t.Name, Command: args, Err: err}
 			var ce *commandError
 			if errors.As(err, &ce) {
@@ -96,9 +107,14 @@ func (e *commandError) Error() string {
 	return fmt.Sprintf("exit status %d", e.exitStatus)
 }
 
-func (r *Runner) command(args []string) error {
+func (r *Runner) command(args, env []string) error {
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir = r.Dir
+	if len(env) != 0 {
+		// os/exec uses the last value for duplicate keys, including
+		// case-insensitive matches on Windows. Never change os.Environ.
+		cmd.Env = append(cmd.Environ(), env...)
+	}
 	cmd.Stdout = r.stdout()
 	cmd.Stderr = r.stderr()
 	cmd.Stdin = os.Stdin

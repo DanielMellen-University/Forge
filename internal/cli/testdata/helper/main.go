@@ -43,6 +43,15 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(4)
 		}
+	case "envwrite":
+		value, present := os.LookupEnv(args[1])
+		if !present {
+			os.Exit(6)
+		}
+		if err := os.WriteFile(args[2], []byte(value), 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(4)
+		}
 	case "touch":
 		if err := os.MkdirAll(filepath.Dir(args[1]), 0o755); err != nil {
 			fmt.Fprintln(os.Stderr, err)

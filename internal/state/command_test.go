@@ -49,3 +49,21 @@ func TestCommandHashNoCommands(t *testing.T) {
 		t.Fatal("tasks without commands should hash the same")
 	}
 }
+
+func TestExecutionHashTracksExplicitAssignmentsWithoutChangingLegacyCommandHash(t *testing.T) {
+	task := &buildfile.Task{Commands: []buildfile.Command{{Args: []buildfile.Value{{Text: "compiler"}}}}}
+	old := CommandHash(task)
+	if got := ExecutionHash(task, nil); got != old {
+		t.Fatalf("no-environment digest changed: %s != %s", got, old)
+	}
+	a := ExecutionHash(task, []string{"A=a=b", "Z="})
+	b := ExecutionHash(task, []string{"Z=", "A=a=b"})
+	if a != b {
+		t.Fatalf("environment order changed digest: %s != %s", a, b)
+	}
+	for _, env := range [][]string{{"A=a=b"}, {"A=a", "Z=b"}, {"a=a=b", "Z="}, {"A=a=b", "Z= "}, nil} {
+		if ExecutionHash(task, env) == a {
+			t.Fatalf("different assignment set %q matched digest", env)
+		}
+	}
+}

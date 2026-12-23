@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +15,7 @@ func TestParseWatchAcceptsTaskAndFlagsAnywhere(t *testing.T) {
 	args := []string{"app", "-f", "dev.build", "--poll", "1s", "--debounce=400ms", "-j", "1"}
 	opts, done, code := parseWatch(args, io.Discard)
 	want := watchOptions{file: "dev.build", target: "app", jobs: 1, poll: time.Second, quiet: 400 * time.Millisecond}
-	if done || code != ExitOK || opts != want {
+	if done || code != ExitOK || !reflect.DeepEqual(opts, want) {
 		t.Fatalf("options %+v, done=%v, code=%d; want %+v", opts, done, code, want)
 	}
 }
@@ -174,5 +175,26 @@ func TestGeneratedInputsDoNotCauseExtraWatchRuns(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(dir, "out.txt"))
 	if err != nil || string(got) != "second" || strings.Count(output.String(), "forge: app done") != 2 {
 		t.Fatalf("output %q (%v), diagnostic %s", got, err, output.String())
+	}
+}
+
+func TestWatchRetainsCLIOverrideAcrossBuildFileEdits(t *testing.T) {
+	src := "default app\nsetting mode = file\ntask app {\n inputs = [\"in.txt\"]\n outputs = [\"mode.txt\"]\n env FORGE_TEST_MODE = setting mode\n command = [" + helper("envwrite", "FORGE_TEST_MODE", "mode.txt") + "]\n}\n"
+	dir := writeBuild(t, src)
+	writeFile(t, dir, "in.txt", "first")
+	buildPath := filepath.Join(dir, "forge.build")
+	opts, done, code := parseWatch([]string{"--set=mode=watch", "--debounce=0ms", "-f", buildPath}, io.Discard)
+	if done || code != ExitOK {
+		t.Fatalf("watch args exit %d", code)
+	}
+	var log bytes.Buffer
+	s := newWatchSession(opts, io.Discard, &log)
+	s.Step(time.Time{})
+	writeFile(t, dir, "forge.build", strings.Replace(src, "= file", "= changed", 1))
+	writeFile(t, dir, "in.txt", "second")
+	s.Step(time.Time{})
+	got, err := os.ReadFile(filepath.Join(dir, "mode.txt"))
+	if err != nil || string(got) != "watch" || strings.Count(log.String(), "running app") != 2 {
+		t.Fatalf("watch result %q, %v; log %q", got, err, &log)
 	}
 }

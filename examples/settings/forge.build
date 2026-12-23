@@ -1,0 +1,11 @@
+# Run forge build -f examples/settings/forge.build --set greeting=Hello.
+default render
+setting greeting = Welcome
+
+task render {
+    inputs = ["main.go", "go.mod"]
+    outputs = ["bin/message.txt"]
+    env FORGE_GREETING = setting greeting
+    env FORGE_AUDIENCE = setting audience default "Forge"
+    command = ["go", "run", "."]
+}

@@ -3,7 +3,7 @@ package state
 // Reasons a task is rebuilt. An empty reason means the task is up to date.
 const (
 	ReasonNoRecord      = "no previous build recorded"
-	ReasonCommand       = "command changed"
+	ReasonCommand       = "command or environment changed"
 	ReasonInputs        = "inputs changed"
 	ReasonInputChanged  = "input changed: "
 	ReasonInputMissing  = "input missing: "
@@ -22,7 +22,7 @@ const (
 // must run. Checks run in this order, and the first match wins:
 //
 //  1. no saved record
-//  2. the command hash differs
+//  2. the execution hash (command or environment) differs
 //  3. the set of declared inputs differs
 //  4. a declared input went missing, or its hash differs
 //  5. the set of declared outputs differs

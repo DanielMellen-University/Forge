@@ -2,9 +2,16 @@ package buildfile
 
 // File is a parsed build file.
 type File struct {
-	Path    string
-	Default *Value // nil when the file sets no default task
-	Tasks   []*Task
+	Path     string
+	Default  *Value // nil when the file sets no default task
+	Tasks    []*Task
+	Settings []Setting
+}
+
+// Setting is a project-level value declared with setting NAME = VALUE.
+type Setting struct {
+	Name  Value
+	Value Value
 }
 
 // Task is one task block.
@@ -15,7 +22,15 @@ type Task struct {
 	Inputs   []Value
 	Outputs  []Value
 	Commands []Command
+	Env      []EnvBinding
 	keys     map[string]Pos
+}
+
+// EnvBinding sets a variable for the child processes of a task.
+type EnvBinding struct {
+	Name    Value
+	Setting *Value // nil for a literal assignment
+	Value   Value  // literal or fallback; a zero position means no fallback
 }
 
 // Command is one command line, stored as its argument list.
