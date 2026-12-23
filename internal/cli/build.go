@@ -14,9 +14,15 @@ import (
 func runBuild(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("build", flag.ContinueOnError)
 	file := fileFlag(fs)
-	rest, done, code := parseFlagsAnywhere(fs, args, stderr)
+	jobs := fs.Int("j", 0, "most tasks to run at once, 0 for automatic")
+	fs.IntVar(jobs, "jobs", 0, "most tasks to run at once, 0 for automatic")
+	rest, done, code := parseFlagsAnywhere(fs, args, stderr, "j", "jobs")
 	if done {
 		return code
+	}
+	if *jobs < 0 {
+		fmt.Fprintf(stderr, "forge build: -j must be 0 or more, got %d\n", *jobs)
+		return ExitUsage
 	}
 	if len(rest) > 1 {
 		fmt.Fprintf(stderr, "forge build: expected at most one task, got %d\n", len(rest))
@@ -36,7 +42,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return ExitError
 	}
-	r := &runner.Runner{Dir: dir, Stdout: stdout, Stderr: stderr}
+	r := &runner.Runner{Dir: dir, Stdout: stdout, Stderr: stderr, Jobs: *jobs}
 	if _, err := r.Build(f, target); err != nil {
 		var c *graph.CycleError
 		if errors.As(err, &c) {
