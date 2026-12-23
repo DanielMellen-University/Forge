@@ -1,5 +1,10 @@
 package run
 
+import (
+	"fmt"
+	"strings"
+)
+
 // Status is the outcome of one task in a build report.
 type Status string
 
@@ -82,4 +87,43 @@ func (r *Report) summarize() {
 			r.Summary.NotRun++
 		}
 	}
+}
+
+// Text renders the report as readable lines, one per task, with a
+// summary line last:
+//
+//	build report for app:
+//	  gen: ran (no previous build recorded)
+//	  hello: skipped (up to date)
+//	  bad: failed (exit status 3): helper fail
+//	summary: 1 ran, 0 restored, 1 skipped, 1 failed, 0 not-run
+func (r *Report) Text() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "build report for %s:\n", r.Target)
+	for _, t := range r.Tasks {
+		fmt.Fprintf(&b, "  %s: %s", t.Task, statusText(t.Status))
+		if t.Status == StatusFailed && t.ExitStatus != nil {
+			fmt.Fprintf(&b, " (exit status %d)", *t.ExitStatus)
+		} else if t.Reason != "" {
+			fmt.Fprintf(&b, " (%s)", t.Reason)
+		}
+		if len(t.Command) > 0 {
+			fmt.Fprintf(&b, ": %s", quoteArgs(t.Command))
+		} else if t.Status == StatusFailed && t.Error != "" {
+			fmt.Fprintf(&b, ": %s", t.Error)
+		}
+		b.WriteByte('\n')
+	}
+	s := r.Summary
+	fmt.Fprintf(&b, "summary: %d ran, %d restored, %d skipped, %d failed, %d not-run\n",
+		s.Ran, s.Restored, s.Skipped, s.Failed, s.NotRun)
+	return b.String()
+}
+
+// statusText is the human wording for a status in the text report.
+func statusText(s Status) string {
+	if s == StatusRestored {
+		return "restored from cache"
+	}
+	return string(s)
 }
