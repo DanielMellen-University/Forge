@@ -140,3 +140,21 @@ func TestWatchReloadsRepairedBuildFileAndItsChangedDefault(t *testing.T) {
 		t.Fatalf("expected repaired default to be selected, got %q", got)
 	}
 }
+
+func TestWatchUsesAlternateBuildRootAndExplicitTarget(t *testing.T) {
+	dir := t.TempDir()
+	src := "default app\ntask app { command = [" + helper("append", "log.txt", "wrong default") + "] }\n" +
+		"task alt {\n inputs = [\"in.txt\"]\n command = [" + helper("append", "log.txt", "alternate") + "]\n}\n"
+	writeFile(t, dir, "sub/alternate.build", src)
+	writeFile(t, dir, "sub/in.txt", "one")
+	var output bytes.Buffer
+	s := newWatchSession(watchOptions{file: filepath.Join(dir, "sub", "alternate.build"), target: "alt"}, io.Discard, &output)
+	s.Step(time.Time{})
+	writeFile(t, dir, "in.txt", "outside the project")
+	s.Step(time.Time{})
+	writeFile(t, dir, "sub/in.txt", "two")
+	s.Step(time.Time{})
+	if got := readLog(t, filepath.Join(dir, "sub")); got != "alternate\nalternate\n" {
+		t.Fatalf("explicit watch target logged %q; forge output %s", got, output.String())
+	}
+}
