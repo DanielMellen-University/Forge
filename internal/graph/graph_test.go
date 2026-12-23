@@ -175,3 +175,22 @@ func TestGlobDependenciesRespectExplicitEdgesAndCycles(t *testing.T) {
 		t.Errorf("cycle: %q", got)
 	}
 }
+
+func TestProfileGlobEdgesUseTheSelectedArtifactScope(t *testing.T) {
+	raw := load(t, `profile debug {}
+task gen { outputs = ["{{out}}/deep/generated.txt"] }
+task broad { inputs = ["**/*.txt"] }
+task local { inputs = ["{{out}}/**/*.txt"] }
+`)
+	f, err := raw.SelectProfile("debug")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := Build(f)
+	if deps := g.Deps("broad"); len(deps) != 0 {
+		t.Fatalf("broad pattern inferred generated inputs: %v", deps)
+	}
+	if deps := g.Deps("local"); len(deps) != 1 || deps[0].Dep != "gen" {
+		t.Fatalf("explicit profile pattern deps: %v", deps)
+	}
+}

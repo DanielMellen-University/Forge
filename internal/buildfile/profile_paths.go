@@ -86,3 +86,10 @@ func (f *File) CheckProfileTaskOutputs(task *Task) error {
 	}
 	return nil
 }
+
+// ProfileInputAllows makes declared dependency matching agree with the
+// profile-aware wildcard walk.
+func ProfileInputAllows(input, candidate, root string) bool {
+	return root == "" || !isProfileOutputPath(candidate) ||
+		inOutputRoot(CleanPath(input), root) && inOutputRoot(CleanPath(candidate), root)
+}
