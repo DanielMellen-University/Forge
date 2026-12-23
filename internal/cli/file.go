@@ -55,8 +55,24 @@ func parseFlagsAnywhere(fs *flag.FlagSet, args []string, stderr io.Writer, value
 			rest = append(rest, a)
 			continue
 		}
-		flags = append(flags, a)
 		name := strings.TrimLeft(a, "-")
+		key, value, assigned := strings.Cut(name, "=")
+		if opt := fs.Lookup(key); opt != nil {
+			if settings, ok := opt.Value.(*settingOverrides); ok {
+				// flag.FlagSet would print the full malformed value on
+				// error. Consume this value here, without echoing it.
+				if !assigned && i+1 < len(args) {
+					i++
+					value = args[i]
+				}
+				if err := settings.Set(value); err != nil {
+					fmt.Fprintf(stderr, "forge %s: --set: %v\n", fs.Name(), err)
+					return nil, true, ExitUsage
+				}
+				continue
+			}
+		}
+		flags = append(flags, a)
 		if !strings.Contains(name, "=") && takesValue[name] && i+1 < len(args) {
 			i++
 			flags = append(flags, args[i])
