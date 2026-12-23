@@ -230,3 +230,29 @@ func TestProfileGlobsAvoidOtherArtifactTrees(t *testing.T) {
 		t.Fatalf("changed pre-profile glob behavior: %v, %v", ordinary, err)
 	}
 }
+
+func TestProfilesRejectReservedWindowsDevicesWithoutOpeningThem(t *testing.T) {
+	for _, name := range []string{
+		"COM¹", "lPt².txt", "COM³.log", "CONIN$", "CONOUT$", "NUL .txt",
+		"PRN.tar.gz", "aux /named.txt", "COM1:stream", "nested/LPT9/leaf.txt",
+	} {
+		for _, field := range []string{"inputs", "outputs"} {
+			src := "profile debug {}\ntask app { " + field + " = [\"" + ProfileOutputToken + "/" + name + "\"] }\n"
+			if _, err := ParseValidated("device.build", []byte(src)); err == nil ||
+				!strings.Contains(err.Error(), "device.build:2:") {
+				t.Errorf("%s %q was not rejected during parsing/validation: %v", field, name, err)
+			}
+		}
+	}
+	for _, name := range []string{"COM10.txt", "NUL-file.txt", "console.out", "auxiliary.txt"} {
+		src := "profile debug {}\ntask app { outputs = [\"" + ProfileOutputToken + "/" + name + "\"] }\n"
+		if _, err := ParseValidated("ordinary.build", []byte(src)); err != nil {
+			t.Errorf("ordinary name %q was rejected: %v", name, err)
+		}
+	}
+	virtual := fstest.MapFS{"NUL .txt": &fstest.MapFile{}}
+	if _, err := ExpandProfileInputs(virtual, []Value{{Text: "*.txt"}}, "forge-out/debug"); err == nil ||
+		!strings.Contains(err.Error(), "reserved Windows device") {
+		t.Fatalf("profile glob accepted a device name: %v", err)
+	}
+}

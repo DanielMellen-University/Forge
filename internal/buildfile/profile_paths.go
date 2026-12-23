@@ -21,14 +21,22 @@ func isProfileOutputPath(path string) bool {
 
 func portableProfileOutput(path string) bool {
 	for _, part := range strings.Split(CleanPath(path), "/") {
-		base, _, _ := strings.Cut(part, ".")
 		if part == "." || part == ".." || strings.TrimRight(part, " .") != part ||
-			windowsDevice(base) || strings.ContainsAny(part, "\\<>:\"|?*") ||
+			windowsDevice(part) || strings.ContainsAny(part, "\\<>:\"|?*") ||
 			strings.IndexFunc(part, unicode.IsControl) >= 0 {
 			return false
 		}
 	}
 	return true
+}
+
+func profilePathHasDevice(path string) bool {
+	for _, part := range strings.Split(CleanPath(path), "/") {
+		if windowsDevice(part) {
+			return true
+		}
+	}
+	return false
 }
 
 func validateProfilePaths(file *File) []*Error {
@@ -50,6 +58,9 @@ func validateProfilePaths(file *File) []*Error {
 				}
 				if isProfileOutputPath(cleaned) {
 					errs = append(errs, errorf(value.Pos, "forge-out is reserved for profile artifacts; use {{out}}/ instead"))
+				}
+				if !group.outputs && profilePathHasDevice(cleaned) {
+					errs = append(errs, errorf(value.Pos, "input path names a reserved Windows device"))
 				}
 				if group.outputs {
 					first, _, _ := strings.Cut(cleaned, "/")

@@ -16,14 +16,24 @@ func ValidProfileName(name string) bool {
 	return !windowsDevice(name)
 }
 
-func windowsDevice(name string) bool {
-	name = strings.ToLower(name)
+// windowsDevice conservatively rejects device basenames with extensions
+// on every platform. Win32 also disregards spaces before a basename's dot.
+func windowsDevice(component string) bool {
+	name := component
+	if split := strings.IndexAny(name, ".:"); split >= 0 {
+		name = name[:split]
+	}
+	name = strings.ToLower(strings.TrimRight(name, " "))
 	switch name {
-	case "con", "prn", "aux", "nul":
+	case "con", "prn", "aux", "nul", "conin$", "conout$":
 		return true
 	}
-	return len(name) == 4 && (strings.HasPrefix(name, "com") || strings.HasPrefix(name, "lpt")) &&
-		name[3] >= '0' && name[3] <= '9'
+	if !strings.HasPrefix(name, "com") && !strings.HasPrefix(name, "lpt") {
+		return false
+	}
+	suffix := name[3:]
+	return len(suffix) == 1 && suffix[0] >= '0' && suffix[0] <= '9' ||
+		suffix == "¹" || suffix == "²" || suffix == "³"
 }
 
 func validateProfiles(file *File) []*Error {

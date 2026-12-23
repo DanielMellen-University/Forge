@@ -25,6 +25,9 @@ func ExpandProfileInputs(fsys fs.FS, inputs []Value, outputRoot string) ([]strin
 		if outputRoot != "" && isProfileOutputPath(cleaned) && !inOutputRoot(cleaned, outputRoot) {
 			return nil, errorf(input.Pos, "input is outside the selected profile artifact tree")
 		}
+		if outputRoot != "" && profilePathHasDevice(cleaned) {
+			return nil, errorf(input.Pos, "input path names a reserved Windows device")
+		}
 		if !IsInputPattern(cleaned) {
 			seen[cleaned] = true
 			continue
@@ -40,6 +43,13 @@ func ExpandProfileInputs(fsys fs.FS, inputs []Value, outputRoot string) ([]strin
 		paths = append(paths, file)
 	}
 	slices.Sort(paths)
+	if outputRoot != "" {
+		for _, file := range paths {
+			if profilePathHasDevice(file) {
+				return nil, fmt.Errorf("profile input matched a reserved Windows device name")
+			}
+		}
+	}
 	return paths, nil
 }
 
