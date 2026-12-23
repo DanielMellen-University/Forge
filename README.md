@@ -24,6 +24,7 @@ Commands:
   check      Check the build file for errors
   list       List the tasks in the build file
   order      Show the order tasks would run in
+  cache      Show or clear the output cache
   help       Show this help
   version    Show the forge version
 ```
