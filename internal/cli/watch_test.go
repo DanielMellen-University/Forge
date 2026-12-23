@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -40,5 +41,23 @@ func TestWatchHelpIsDispatchedWithoutStartingWatch(t *testing.T) {
 	code := Run([]string{"watch", "-h"}, io.Discard, &errlog)
 	if code != ExitOK || !strings.Contains(errlog.String(), "Usage of watch") || !strings.Contains(errlog.String(), "debounce") {
 		t.Fatalf("code=%d output=%q", code, errlog.String())
+	}
+}
+
+func TestWatchBuildsChangedDependenciesAndSkipsUnrelatedTasks(t *testing.T) {
+	dir := writeBuild(t, "default app\n"+
+		"task app {\n deps = [dep]\n command = ["+helper("append", "log.txt", "app")+"]\n}\n"+
+		"task dep {\n inputs = [\"a.txt\"]\n command = ["+helper("append", "log.txt", "dep")+"]\n}\n"+
+		"task other {\n inputs = [\"other.txt\"]\n command = ["+helper("append", "log.txt", "other")+"]\n}\n")
+	var output bytes.Buffer
+	s := newWatchSession(watchOptions{file: filepath.Join(dir, "forge.build"), jobs: 1}, io.Discard, &output)
+	writeFile(t, dir, "a.txt", "one")
+	s.Step(time.Time{})
+	writeFile(t, dir, "other.txt", "ignore this")
+	s.Step(time.Time{})
+	writeFile(t, dir, "a.txt", "two")
+	s.Step(time.Time{})
+	if got := readLog(t, dir); got != "dep\napp\ndep\napp\n" {
+		t.Fatalf("rebuild log %q; forge output %s", got, output.String())
 	}
 }
