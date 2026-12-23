@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -10,6 +11,7 @@ import (
 type DrawingNode struct {
 	Name          string
 	Default       bool
+	Target        bool
 	Prerequisites []DrawingLink
 }
 
@@ -31,16 +33,37 @@ func (g *Graph) Draw() (Drawing, error) {
 	if err != nil {
 		return Drawing{}, err
 	}
-	return g.draw(order), nil
+	return g.draw(order, ""), nil
 }
 
-func (g *Graph) draw(names []string) Drawing {
+// UnknownDrawingTarget reports that a named root is not in the build file.
+type UnknownDrawingTarget struct{ Name string }
+
+func (err *UnknownDrawingTarget) Error() string {
+	return fmt.Sprintf("unknown task %q", err.Name)
+}
+
+// DrawFor projects one task and its transitive prerequisites. Cycles
+// outside that selection are not relevant to this drawing.
+func (g *Graph) DrawFor(target string) (Drawing, error) {
+	if g.file.Task(target) == nil {
+		return Drawing{}, &UnknownDrawingTarget{Name: target}
+	}
+	order, err := g.Needed(target)
+	if err != nil {
+		return Drawing{}, err
+	}
+	return g.draw(order, target), nil
+}
+
+func (g *Graph) draw(names []string, target string) Drawing {
 	slices.Sort(names)
 	var result Drawing
 	for _, name := range names {
 		node := DrawingNode{
 			Name:    name,
 			Default: g.file.Default != nil && g.file.Default.Text == name,
+			Target:  target == name,
 		}
 		edges := g.Deps(name)
 		slices.SortFunc(edges, func(a, b Edge) int { return strings.Compare(a.Dep, b.Dep) })

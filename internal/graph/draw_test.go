@@ -62,3 +62,33 @@ task alpha {
 		t.Fatalf("draw error = %v, order error = %v", err, orderErr)
 	}
 }
+
+func TestDrawForIncludesOnlyTransitivePrerequisites(t *testing.T) {
+	g := Build(load(t, `task unrelated { deps = [unrelated] }
+default final
+task final { deps = [one, two] }
+task two { deps = [shared] }
+task one { deps = [shared] }
+task shared {}
+`))
+	drawn, err := g.DrawFor("final")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, node := range drawn.Nodes {
+		names = append(names, node.Name)
+	}
+	if want := []string{"final", "one", "shared", "two"}; !reflect.DeepEqual(names, want) {
+		t.Fatalf("names = %v, want %v", names, want)
+	}
+	if !drawn.Nodes[0].Target || !drawn.Nodes[0].Default {
+		t.Fatalf("selected default task not marked: %+v", drawn.Nodes[0])
+	}
+	if _, err := g.Draw(); err == nil {
+		t.Fatal("whole graph should report unrelated cycle")
+	}
+	if _, err := g.DrawFor("missing"); !errors.As(err, new(*UnknownDrawingTarget)) {
+		t.Fatalf("missing target: %v", err)
+	}
+}
