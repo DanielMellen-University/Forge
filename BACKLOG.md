@@ -13,4 +13,4 @@ Forge is a build system written in Go. Each item is one PR with at least 20 smal
 9. **Build report (done).** Report which tasks ran, which were skipped and why, and why a task failed.
 10. **Graph drawing (done, #10).** Add a command that prints the dependency graph.
 11. **Build profiles (done, #11).** Support profiles such as debug and release.
-12. **Release v1.0.0.** Tag v1.0.0 with docs and example projects.
+12. **Release v1.0.0 (candidate prep in #12; publication pending).** Build the documented Linux and Windows candidates, then tag and publish them only after reviewing the exact CI-green release commit and obtaining separate approval. This item is not complete until the release is verified.
