@@ -1,0 +1,35 @@
+package cli
+
+import (
+	"strings"
+	"testing"
+)
+
+func patternProject(t *testing.T, input string) string {
+	t.Helper()
+	return writeBuild(t, "default app\n"+
+		"task app {\n  inputs = [\""+input+"\"]\n"+
+		"  outputs = [\"out.txt\"]\n  command = ["+helper("append", "out.txt", "run")+"]\n}\n")
+}
+
+func wantPatternBuild(t *testing.T, dir string, rebuild bool, args ...string) {
+	t.Helper()
+	code, _, errb := run(t, dir, append([]string{"build"}, args...)...)
+	want := "forge: app is up to date"
+	if rebuild {
+		want = "forge: running app"
+	}
+	if code != ExitOK || !strings.Contains(errb, want) {
+		t.Fatalf("code %d, stderr %q, want %q", code, errb, want)
+	}
+}
+
+func TestSingleStarRebuildsAfterMatchedFileEdit(t *testing.T) {
+	dir := patternProject(t, "src/*.go")
+	writeFile(t, dir, "src/main.go", "one")
+	wantPatternBuild(t, dir, true)
+	wantPatternBuild(t, dir, false)
+	writeFile(t, dir, "src/main.go", "two")
+	wantPatternBuild(t, dir, true)
+	wantPatternBuild(t, dir, false)
+}
