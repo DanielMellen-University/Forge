@@ -55,3 +55,11 @@ func TestEnvironmentReferenceRequiresDeclarationOrDefault(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 }
+
+func TestRejectNULWithoutEchoingValues(t *testing.T) {
+	src := "setting one = \"example-private\x00\"\ntask a {\n env A = \"example-private\x00\"\n env B = setting two default \"example-private\x00\"\n}\n"
+	_, err := ParseValidated("forge.build", []byte(src))
+	if err == nil || strings.Count(err.Error(), "contains a NUL byte") != 3 || strings.Contains(err.Error(), "example-private") {
+		t.Fatalf("expected three redacted NUL validation errors, got %v", err)
+	}
+}

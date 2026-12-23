@@ -37,6 +37,9 @@ func validateSettings(f *File) []*Error {
 			continue
 		}
 		seen[s.Name.Text] = s.Name.Pos
+		if strings.ContainsRune(s.Value.Text, 0) {
+			errs = append(errs, errorf(s.Value.Pos, "setting %q contains a NUL byte", s.Name.Text))
+		}
 	}
 	for _, task := range f.Tasks {
 		errs = append(errs, validateEnv(task, seen)...)
@@ -61,6 +64,9 @@ func validateEnv(task *Task, settings map[string]Pos) []*Error {
 			continue
 		}
 		seen[key] = env.Name.Pos
+		if strings.ContainsRune(env.Value.Text, 0) {
+			errs = append(errs, errorf(env.Value.Pos, "environment value for %q contains a NUL byte", name))
+		}
 		if env.Setting == nil {
 			continue
 		}
