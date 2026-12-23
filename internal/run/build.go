@@ -30,6 +30,7 @@ func (r *Runner) Build(f *buildfile.File, target string) ([]string, error) {
 	g := graph.Build(f)
 	order, err := g.Needed(target)
 	if err != nil {
+		r.lastReport = &Report{Target: target, Tasks: []TaskReport{}}
 		return nil, err
 	}
 	// One mutex guards both output streams, so parallel tasks cannot
@@ -38,10 +39,12 @@ func (r *Runner) Build(f *buildfile.File, target string) ([]string, error) {
 	rr := *r
 	rr.Stdout = &syncWriter{mu: mu, w: r.stdout()}
 	rr.Stderr = &syncWriter{mu: mu, w: r.stderr()}
-	return rr.build(f, g, order)
+	ran, err := rr.build(f, g, target, order)
+	r.lastReport = rr.lastReport
+	return ran, err
 }
 
-func (r *Runner) build(f *buildfile.File, g *graph.Graph, order []string) ([]string, error) {
+func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order []string) ([]string, error) {
 	st, warn := state.Load(r.Dir)
 	if warn != "" {
 		fmt.Fprintf(r.stderr(), "forge: %s\n", warn)
@@ -73,6 +76,10 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, order []string) ([]str
 	running := 0
 	var failed error
 	results := make(chan taskResult, len(order))
+	entries := map[string]TaskReport{}
+	record := func(e TaskReport) {
+		entries[e.Task] = e
+	}
 
 	// finish records a completed task and unblocks its dependents.
 	finish := func(name string) {
@@ -108,7 +115,8 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, order []string) ([]str
 				saved = &s
 			}
 			key := r.cacheKey(t, before)
-			if state.Check(saved, before, upstreamRan(g, name, ran)) == "" {
+			reason := state.Check(saved, before, upstreamRan(g, name, ran))
+			if reason == "" {
 				// Backfill the cache for outputs that are already
 				// on disk, for example after the cache was cleared.
 				if key != "" && !cache.Has(r.Dir, key) {
@@ -117,6 +125,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, order []string) ([]str
 					}
 				}
 				fmt.Fprintf(r.stderr(), "forge: %s is up to date\n", name)
+				record(TaskReport{Task: name, Status: StatusSkipped, Reason: "up to date"})
 				finish(name)
 				continue
 			}
@@ -182,6 +191,14 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, order []string) ([]str
 		}
 		finish(res.name)
 	}
+	report := &Report{Target: target, Tasks: []TaskReport{}}
+	for _, name := range order {
+		if e, ok := entries[name]; ok {
+			report.Tasks = append(report.Tasks, e)
+		}
+	}
+	report.summarize()
+	r.lastReport = report
 	var ranList []string
 	for _, name := range order {
 		if ran[name] {

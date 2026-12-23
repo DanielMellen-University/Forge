@@ -24,6 +24,16 @@ type Runner struct {
 	// NoCache turns off the output cache: tasks always run when they
 	// are out of date, and their outputs are not stored.
 	NoCache bool
+	// lastReport is the report of the most recent Build.
+	lastReport *Report
+}
+
+// LastReport returns the report of the most recent Build, or nil
+// when this runner has not built anything yet. The report covers
+// every task the build needed, in dependency order, and is set even
+// when the build failed.
+func (r *Runner) LastReport() *Report {
+	return r.lastReport
 }
 
 func (r *Runner) stdout() io.Writer {
