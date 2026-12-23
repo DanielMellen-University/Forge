@@ -79,3 +79,34 @@ profile debug {
 		t.Fatal("validation exposed a setting value")
 	}
 }
+
+func TestSelectProfileChoosesRootWithoutChangingSource(t *testing.T) {
+	file, err := ParseValidated("p.build", []byte(`default common
+task common {}
+task release-task {}
+profile debug {}
+profile release { default release-task }
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := file.SelectProfile("release")
+	if err != nil || release.Default.Text != "release-task" ||
+		release.ProfileName() != "release" || release.ProfileOutputRoot() != "forge-out/release" {
+		t.Fatalf("release = %+v, %v", release, err)
+	}
+	debug, err := file.SelectProfile("debug")
+	if err != nil || debug.Default.Text != "common" || debug.ProfileOutputRoot() != "forge-out/debug" {
+		t.Fatalf("debug = %+v, %v", debug, err)
+	}
+	ordinary, err := file.SelectProfile("")
+	if err != nil || ordinary.Default.Text != "common" || ordinary.ProfileOutputRoot() != "forge-out/default" {
+		t.Fatalf("ordinary = %+v, %v", ordinary, err)
+	}
+	if file.Default.Text != "common" || len(file.Profiles) != 2 || file.ProfileOutputRoot() != "" {
+		t.Fatal("source file was mutated during selection")
+	}
+	if _, err := file.SelectProfile("missing"); err == nil || err.Error() != "unknown profile \"missing\"" {
+		t.Fatalf("unknown profile error = %v", err)
+	}
+}
