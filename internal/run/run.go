@@ -54,7 +54,10 @@ func (r *Runner) stderr() io.Writer {
 type TaskError struct {
 	Task    string
 	Command []string
-	Err     error
+	// ExitStatus is the failing command's exit status, or nil when
+	// the command could not be started.
+	ExitStatus *int
+	Err        error
 }
 
 func (e *TaskError) Error() string {
@@ -72,10 +75,25 @@ func (r *Runner) Task(t *buildfile.Task) error {
 		}
 		fmt.Fprintf(r.stderr(), "  %s\n", quoteArgs(args))
 		if err := r.command(args); err != nil {
-			return &TaskError{Task: t.Name, Command: args, Err: err}
+			te := &TaskError{Task: t.Name, Command: args, Err: err}
+			var ce *commandError
+			if errors.As(err, &ce) {
+				code := ce.exitStatus
+				te.ExitStatus = &code
+			}
+			return te
 		}
 	}
 	return nil
+}
+
+// commandError is a command that started and exited nonzero.
+type commandError struct {
+	exitStatus int
+}
+
+func (e *commandError) Error() string {
+	return fmt.Sprintf("exit status %d", e.exitStatus)
 }
 
 func (r *Runner) command(args []string) error {
@@ -87,7 +105,7 @@ func (r *Runner) command(args []string) error {
 	err := cmd.Run()
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
-		return fmt.Errorf("exit status %d", exitErr.ExitCode())
+		return &commandError{exitStatus: exitErr.ExitCode()}
 	}
 	return err
 }
