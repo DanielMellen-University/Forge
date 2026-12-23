@@ -177,3 +177,36 @@ profile release {}
 		t.Fatal("expansion modified source template")
 	}
 }
+
+func TestProfileOutputDeclarationPolicy(t *testing.T) {
+	for _, row := range []struct{ path, message string }{
+		{"path/{{out}}/x", "first path component"},
+		{"{{out}}/{{out}}/x", "first path component"},
+		{"forge-out/release/x", "reserved for profile artifacts"},
+		{"FORGE-OUT./release/x", "reserved for profile artifacts"},
+		{".forge/cache/x", "reserved for build state"},
+		{"{{out}}/con.txt", "not portable"},
+		{"{{out}}/alias. /x", "not portable"},
+		{"{{out}}/../release/x", "must stay inside"},
+	} {
+		src := "profile debug {}\ntask app { outputs = [\"" + row.path + "\"] }\n"
+		if _, err := ParseValidated("p.build", []byte(src)); err == nil || !strings.Contains(err.Error(), row.message) {
+			t.Errorf("path %q: location/policy error = %v, want %q", row.path, err, row.message)
+		}
+	}
+	file, err := ParseValidated("p.build", []byte("profile debug {}\ntask app { outputs = [legacy] }\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, err := file.SelectProfile("debug")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := active.CheckProfileTaskOutputs(active.Task("app")); err == nil || !strings.Contains(err.Error(), "under {{out}}/") {
+		t.Fatalf("named output policy: %v", err)
+	}
+	base, err := file.SelectProfile("")
+	if err != nil || base.CheckProfileTaskOutputs(base.Task("app")) != nil {
+		t.Fatalf("ordinary output should remain usable: %v", err)
+	}
+}
