@@ -1,8 +1,12 @@
 package buildfile
 
 import (
+	"errors"
+	"fmt"
 	"io/fs"
+	"path"
 	"slices"
+	"strings"
 )
 
 // ExpandInputs resolves inputs to unique, sorted, slash-separated paths.
@@ -10,7 +14,14 @@ import (
 func ExpandInputs(fsys fs.FS, inputs []Value) ([]string, error) {
 	seen := make(map[string]bool, len(inputs))
 	for _, input := range inputs {
-		seen[CleanPath(input.Text)] = true
+		cleaned := CleanPath(input.Text)
+		if !IsInputPattern(cleaned) {
+			seen[cleaned] = true
+			continue
+		}
+		if err := expandPattern(fsys, ".", strings.Split(cleaned, "/"), seen); err != nil {
+			return nil, errorf(input.Pos, "cannot expand input pattern %q: %v", input.Text, err)
+		}
 	}
 	paths := make([]string, 0, len(seen))
 	for file := range seen {
@@ -18,4 +29,33 @@ func ExpandInputs(fsys fs.FS, inputs []Value) ([]string, error) {
 	}
 	slices.Sort(paths)
 	return paths, nil
+}
+
+// expandPattern walks only directories that match the next segment,
+// rather than enumerating the entire build folder for every pattern.
+func expandPattern(fsys fs.FS, dir string, parts []string, matches map[string]bool) error {
+	entries, err := fs.ReadDir(fsys, dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read %q: %w", dir, err)
+	}
+	part, last := parts[0], len(parts) == 1
+	for _, entry := range entries {
+		if !matchSegment(part, entry.Name()) {
+			continue
+		}
+		file := path.Join(dir, entry.Name())
+		if entry.IsDir() {
+			if !last {
+				if err := expandPattern(fsys, file, parts[1:], matches); err != nil {
+					return err
+				}
+			}
+		} else if last && entry.Type().IsRegular() {
+			matches[file] = true
+		}
+	}
+	return nil
 }

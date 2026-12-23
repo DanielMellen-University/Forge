@@ -26,3 +26,18 @@ func TestExpandLiteralInputs(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+func TestExpandSingleStarFiles(t *testing.T) {
+	files := fstest.MapFS{
+		"src/z.go":               {},
+		"src/a.go":               {},
+		"src/b.txt":              {},
+		"src/y.GO":               {},
+		"other.go":               {},
+		"src/deep/x.go":          {},
+		"src/directory.go/child": {},
+	}
+	if got, want := expand(t, files, "src/*.go", "./src/z.go"), []string{"src/a.go", "src/z.go"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
