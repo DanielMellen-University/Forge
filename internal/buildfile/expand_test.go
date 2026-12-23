@@ -167,3 +167,27 @@ func TestExpandReportsUnreadableDirectory(t *testing.T) {
 		t.Fatalf("got %v, want a located directory error", err)
 	}
 }
+
+func TestExpandedPathsAgreeWithGraphMatcher(t *testing.T) {
+	files := fstest.MapFS{
+		"file.go":             {},
+		"src/direct.go":       {},
+		"src/nested/sub.go":   {},
+		"src/nested/test.txt": {},
+		"other/other.go":      {},
+		".forge/state.json":   {},
+	}
+	for _, pattern := range []string{"*.go", "**/*.go", "src/*/*.go", "src/**", "src/**/**/sub.go", "**/state.json", "./src//*.go"} {
+		got := expand(t, files, pattern)
+		var want []string
+		for file := range files {
+			if MatchInput(pattern, file) {
+				want = append(want, file)
+			}
+		}
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("%q: expansion %v, graph matcher %v", pattern, got, want)
+		}
+	}
+}
