@@ -122,3 +122,21 @@ func TestWatchReportsRunnerErrorAndRecoversAfterInputEdit(t *testing.T) {
 		t.Fatalf("repaired build did not run: %q (%v), %s", got, err, output.String())
 	}
 }
+
+func TestWatchReloadsRepairedBuildFileAndItsChangedDefault(t *testing.T) {
+	dir := writeBuild(t, "default app\ntask app { command = ["+helper("append", "log.txt", "app")+"] }\n")
+	var output bytes.Buffer
+	s := newWatchSession(watchOptions{file: filepath.Join(dir, "forge.build")}, io.Discard, &output)
+	s.Step(time.Time{})
+	writeFile(t, dir, "forge.build", "task app { invalidkey = 2 }")
+	s.Step(time.Time{})
+	s.Step(time.Time{})
+	if got := strings.Count(output.String(), "forge watch: "); got != 1 {
+		t.Fatalf("expected one invalid-file report, got %d in %q", got, output.String())
+	}
+	writeFile(t, dir, "forge.build", "default repaired\ntask repaired { command = ["+helper("append", "log.txt", "repaired")+"] }\n")
+	s.Step(time.Time{})
+	if got := readLog(t, dir); got != "app\nrepaired\n" {
+		t.Fatalf("expected repaired default to be selected, got %q", got)
+	}
+}
