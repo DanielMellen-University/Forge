@@ -72,3 +72,16 @@ func TestExpandTerminalRecursiveStar(t *testing.T) {
 		t.Errorf("directory-qualified pattern matched a file with the directory's name: %v", got)
 	}
 }
+
+func TestExpandOverlappingRecursivePaths(t *testing.T) {
+	files := fstest.MapFS{
+		"src/x.go":                {},
+		"src/one/two/three/y.go":  {},
+		"src/one/two/three/z.txt": {},
+	}
+	got := expand(t, files, "src/**/**/**/*.go", "src/**/*.go", "src/x.go")
+	want := []string{"src/one/two/three/y.go", "src/x.go"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

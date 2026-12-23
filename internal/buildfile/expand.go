@@ -19,7 +19,8 @@ func ExpandInputs(fsys fs.FS, inputs []Value) ([]string, error) {
 			seen[cleaned] = true
 			continue
 		}
-		if err := expandPattern(fsys, ".", strings.Split(cleaned, "/"), seen); err != nil {
+		walk := expansion{fsys: fsys, parts: strings.Split(cleaned, "/"), matches: seen, visited: map[visit]bool{}}
+		if err := walk.expand(".", 0); err != nil {
 			return nil, errorf(input.Pos, "cannot expand input pattern %q: %v", input.Text, err)
 		}
 	}
@@ -31,16 +32,33 @@ func ExpandInputs(fsys fs.FS, inputs []Value) ([]string, error) {
 	return paths, nil
 }
 
-// expandPattern walks only directories that match the next segment,
+type visit struct {
+	dir   string
+	index int
+}
+
+type expansion struct {
+	fsys    fs.FS
+	parts   []string
+	matches map[string]bool
+	visited map[visit]bool
+}
+
+// expand walks only directories that match the next segment,
 // rather than enumerating the entire build folder for every pattern.
-func expandPattern(fsys fs.FS, dir string, parts []string, matches map[string]bool) error {
-	part, last := parts[0], len(parts) == 1
+func (e *expansion) expand(dir string, index int) error {
+	key := visit{dir, index}
+	if e.visited[key] {
+		return nil
+	}
+	e.visited[key] = true
+	part, last := e.parts[index], index == len(e.parts)-1
 	if part == "**" && !last {
-		if err := expandPattern(fsys, dir, parts[1:], matches); err != nil {
+		if err := e.expand(dir, index+1); err != nil {
 			return err
 		}
 	}
-	entries, err := fs.ReadDir(fsys, dir)
+	entries, err := fs.ReadDir(e.fsys, dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -54,16 +72,16 @@ func expandPattern(fsys fs.FS, dir string, parts []string, matches map[string]bo
 		file := path.Join(dir, entry.Name())
 		if entry.IsDir() {
 			if part == "**" {
-				if err := expandPattern(fsys, file, parts, matches); err != nil {
+				if err := e.expand(file, index); err != nil {
 					return err
 				}
 			} else if !last {
-				if err := expandPattern(fsys, file, parts[1:], matches); err != nil {
+				if err := e.expand(file, index+1); err != nil {
 					return err
 				}
 			}
 		} else if last && entry.Type().IsRegular() {
-			matches[file] = true
+			e.matches[file] = true
 		}
 	}
 	return nil
