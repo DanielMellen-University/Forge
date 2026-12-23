@@ -1,6 +1,7 @@
 package run
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -126,4 +127,11 @@ func statusText(s Status) string {
 		return "restored from cache"
 	}
 	return string(s)
+}
+
+// JSON renders the report as indented JSON for scripts and other
+// tools. The shape is the Report struct: target, tasks in
+// dependency order, and a summary of outcome counts.
+func (r *Report) JSON() ([]byte, error) {
+	return json.MarshalIndent(r, "", "  ")
 }
