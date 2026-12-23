@@ -56,3 +56,19 @@ func TestExpandRecursiveStarAtAnyDepth(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+func TestExpandTerminalRecursiveStar(t *testing.T) {
+	files := fstest.MapFS{
+		"src/top":         {},
+		"src/folder/deep": {},
+		"outside":         {},
+	}
+	got := expand(t, files, "src/**")
+	want := []string{"src/folder/deep", "src/top"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if got := expand(t, fstest.MapFS{"src": {}}, "src/**"); len(got) != 0 {
+		t.Errorf("directory-qualified pattern matched a file with the directory's name: %v", got)
+	}
+}

@@ -53,7 +53,7 @@ func expandPattern(fsys fs.FS, dir string, parts []string, matches map[string]bo
 		}
 		file := path.Join(dir, entry.Name())
 		if entry.IsDir() {
-			if part == "**" && !last {
+			if part == "**" {
 				if err := expandPattern(fsys, file, parts, matches); err != nil {
 					return err
 				}
