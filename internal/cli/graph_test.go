@@ -71,3 +71,24 @@ func TestGraphDiagnosticsDoNotEchoInputTokens(t *testing.T) {
 		}
 	}
 }
+
+func TestGraphOutputFormats(t *testing.T) {
+	dir := writeBuild(t, drawingSample)
+	code, out, errb := run(t, dir, "graph", "app", "--format", "dot")
+	dot := "digraph forge {\n  rankdir=LR;\n  n0 [label=\"app (default, target)\"];\n" +
+		"  n1 [label=\"gen\"];\n  n2 [label=\"style\"];\n" +
+		"  n1 -> n0 [style=dashed, label=\"inferred\"];\n  n2 -> n0;\n}\n"
+	if code != ExitOK || errb != "" || out != dot {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, errb)
+	}
+	code, out, errb = run(t, dir, "graph", "--format=mermaid", "app")
+	mermaid := "flowchart LR\n  n0[\"app (default, target)\"]\n  n1[\"gen\"]\n  n2[\"style\"]\n" +
+		"  n1 -. inferred .-> n0\n  n2 --> n0\n"
+	if code != ExitOK || errb != "" || out != mermaid {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, errb)
+	}
+	code, out, errb = run(t, t.TempDir(), "graph", "--format=not-a-format")
+	if code != ExitUsage || out != "" || !strings.Contains(errb, "--format must be text, dot, or mermaid") {
+		t.Fatalf("invalid format = code %d stdout=%q stderr=%q", code, out, errb)
+	}
+}

@@ -17,16 +17,21 @@ import (
 func runGraph(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("graph", flag.ContinueOnError)
 	file := fileFlag(fs)
+	format := fs.String("format", "text", "output format: text, dot, or mermaid")
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: forge graph [-f buildfile] [task]")
+		fmt.Fprintln(stderr, "Usage: forge graph [-f buildfile] [--format text|dot|mermaid] [task]")
 		fs.PrintDefaults()
 	}
-	rest, done, code := parseFlagsAnywhere(fs, args, stderr)
+	rest, done, code := parseFlagsAnywhere(fs, args, stderr, "format")
 	if done {
 		return code
 	}
 	if len(rest) > 1 {
 		fmt.Fprintf(stderr, "forge graph: expected at most one task, got %d\n", len(rest))
+		return ExitUsage
+	}
+	if *format != "text" && *format != "dot" && *format != "mermaid" {
+		fmt.Fprintln(stderr, "forge graph: --format must be text, dot, or mermaid")
 		return ExitUsage
 	}
 	description, err := buildfile.Read(*file)
@@ -50,7 +55,14 @@ func runGraph(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "%s: %v\n", graphPath(*file), err)
 		return ExitError
 	}
-	fmt.Fprint(stdout, drawing.Text())
+	switch *format {
+	case "dot":
+		fmt.Fprint(stdout, drawing.DOT())
+	case "mermaid":
+		fmt.Fprint(stdout, drawing.Mermaid())
+	default:
+		fmt.Fprint(stdout, drawing.Text())
+	}
 	return ExitOK
 }
 
