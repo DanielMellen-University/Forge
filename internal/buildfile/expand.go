@@ -72,6 +72,9 @@ func (e *expansion) expand(dir string, index int) error {
 		e.dirs[dir] = entries
 	}
 	for _, entry := range entries {
+		if dir == "." && isForgeStateRoot(entry.Name()) {
+			continue
+		}
 		if part != "**" && !matchSegment(part, entry.Name()) {
 			continue
 		}

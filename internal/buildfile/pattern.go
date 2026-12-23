@@ -34,6 +34,9 @@ func IsInputPattern(input string) bool {
 func MatchInput(input, file string) bool {
 	parts := strings.Split(CleanPath(input), "/")
 	names := strings.Split(CleanPath(file), "/")
+	if IsInputPattern(input) && isForgeStateRoot(names[0]) {
+		return false
+	}
 	// prev[j] means that the pattern prefix already matched the first
 	// j names. A recursive star may consume no name, or one more name
 	// while remaining on the same pattern segment.
@@ -65,4 +68,10 @@ func checkInputPattern(input string) string {
 		}
 	}
 	return ""
+}
+
+// isForgeStateRoot checks the reserved build-state directory name consistently
+// even on a case-insensitive file system.
+func isForgeStateRoot(name string) bool {
+	return strings.EqualFold(name, ".forge")
 }

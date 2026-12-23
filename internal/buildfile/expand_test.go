@@ -111,3 +111,19 @@ func TestExpandSharesDirectoryListingsAcrossPatterns(t *testing.T) {
 		t.Errorf("unexpected directory reads: %+v", f.reads)
 	}
 }
+
+func TestExpandDoesNotTrackOwnStateFile(t *testing.T) {
+	files := fstest.MapFS{
+		".Forge/state.json":        {},
+		"src/.forge/settings.json": {},
+		"src/other.json":           {},
+	}
+	got := expand(t, files, "**/*.json")
+	want := []string{"src/.forge/settings.json", "src/other.json"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if MatchInput("**/*.json", ".Forge/state.json") {
+		t.Error("graph matching sees a state file excluded by expansion")
+	}
+}
