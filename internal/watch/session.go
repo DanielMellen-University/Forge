@@ -1,6 +1,9 @@
 package watch
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 // Session coordinates observations and builds. Calls to Step are serial.
 // The clock is supplied to Step so debounce tests never wait on timers.
@@ -32,6 +35,30 @@ func (s *Session) Step(now time.Time) {
 	if s.gate.accept(now, p.Snapshot) {
 		if err := s.build(p); err != nil {
 			s.report(err)
+		}
+	}
+}
+
+// Run builds immediately, then polls until ctx is cancelled. An in-flight
+// build is allowed to finish before Run returns.
+func (s *Session) Run(ctx context.Context, poll time.Duration) {
+	if ctx.Err() != nil {
+		return
+	}
+	ticker := time.NewTicker(poll)
+	defer ticker.Stop()
+	s.Step(time.Now())
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if ctx.Err() != nil {
+				return
+			}
+			// Measure the actual observation time, not an old queued tick
+			// from while the build was active.
+			s.Step(time.Now())
 		}
 	}
 }

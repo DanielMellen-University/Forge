@@ -1,6 +1,7 @@
 package watch
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -69,5 +70,21 @@ func TestBadObservationIsReportedOnceAndRestartsQuietWindow(t *testing.T) {
 	s.Step(start.Add(5 * time.Second))
 	if builds != 2 {
 		t.Fatalf("stable repair did not build: %d", builds)
+	}
+}
+
+func TestRunStopsOnCancellationWithoutWaitingForATick(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	builds, scans := 0, 0
+	s := New(0, func() (Project, error) { scans++; return Project{}, nil }, func(Project) error {
+		builds++
+		cancel()
+		return nil
+	}, func(err error) { t.Fatal(err) })
+	s.Run(ctx, time.Hour)
+	s.Run(ctx, time.Hour)
+	if builds != 1 || scans != 1 {
+		t.Fatalf("got %d builds and %d scans", builds, scans)
 	}
 }
