@@ -3,6 +3,7 @@ package run
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -76,5 +77,22 @@ task app {
 	data, err := os.ReadFile(existing)
 	if err != nil || string(data) != "keep" {
 		t.Fatalf("release artifact changed: %q, %v", data, err)
+	}
+}
+
+func TestProfileRejectsHardlinkedArtifact(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "windows" {
+		t.Skip("link counts supported on Linux and Windows")
+	}
+	dir := t.TempDir()
+	original := filepath.Join(dir, "original.txt")
+	if err := os.WriteFile(original, []byte("preserve"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(original, filepath.Join(dir, "artifact.txt")); err != nil {
+		t.Skipf("hard links not available: %v", err)
+	}
+	if err := checkProfilePath(dir, "artifact.txt", false); err == nil || !strings.Contains(err.Error(), "hard links") {
+		t.Fatalf("alias was not rejected: %v", err)
 	}
 }

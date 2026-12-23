@@ -52,6 +52,15 @@ func checkProfilePath(dir, path string, finalDirectory bool) error {
 		if directory && !info.IsDir() || !directory && !info.Mode().IsRegular() {
 			return fmt.Errorf("profile path %q is not a regular file with directory parents", path)
 		}
+		if !directory {
+			links, err := profileFileLinkCount(current, info)
+			if err != nil {
+				return fmt.Errorf("cannot verify profile file %q: %w", path, err)
+			}
+			if links > 1 {
+				return fmt.Errorf("profile file %q has multiple hard links", path)
+			}
+		}
 	}
 	return nil
 }
