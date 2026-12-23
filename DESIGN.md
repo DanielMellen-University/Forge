@@ -205,3 +205,24 @@ One coordinator goroutine owns the ready queue, the set of tasks that ran, and t
 Progress lines and command output go through one locked writer, so a line from one task never interleaves with output from another inside a single write.
 
 When a task fails, no new task starts. Tasks already running are allowed to finish and are recorded if they succeed; their dependents and everything not yet started do not run. The build returns the first failure, and the list of tasks that ran is reported in dependency order, not finish order.
+
+## Watch mode
+
+Watch is a serial polling coordinator around the regular incremental
+runner. Each observation parses the exact bytes used as the build-file
+fingerprint and expands the selected dependency closure's source inputs.
+It uses the existing portable wildcard expansion and file content hashes,
+so an added wildcard match or a same-size edit changes the snapshot.
+Declared outputs of reachable tasks are excluded from the watch source
+set. The runner handles their ordering and rebuild decisions.
+
+The first valid observation runs a build. Subsequent snapshots must stay
+unchanged for the configured quiet period before another build attempt.
+Returning to the last attempted snapshot drops a pending change. An
+unreadable or invalid observation breaks the quiet period and its
+diagnostic is printed only once until the observation changes or recovers.
+Build errors do not exit the watch or repeat on an unchanged snapshot.
+The baseline is the attempted pre-build snapshot, so source edits during
+a build are visible on the next scan. Polls and builds never overlap,
+and Ctrl+C stops after any active build returns. Tests advance logical
+observation times explicitly instead of depending on wall-clock delays.
