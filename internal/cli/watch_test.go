@@ -105,3 +105,20 @@ func TestWatchHandlesGlobAdditionsAndRemovals(t *testing.T) {
 		t.Fatalf("expected rebuild after addition and removal, got %q; forge output %s", got, output.String())
 	}
 }
+
+func TestWatchReportsRunnerErrorAndRecoversAfterInputEdit(t *testing.T) {
+	dir := writeBuild(t, "default app\ntask app {\n inputs = [\"missing.txt\"]\n outputs = [\"copy.txt\"]\n command = ["+helper("copy", "missing.txt", "copy.txt")+"]\n}\n")
+	var output bytes.Buffer
+	s := newWatchSession(watchOptions{file: filepath.Join(dir, "forge.build")}, io.Discard, &output)
+	s.Step(time.Time{})
+	s.Step(time.Time{})
+	if got := strings.Count(output.String(), "task \"app\" failed"); got != 1 {
+		t.Fatalf("expected one runner error, got %d in %s", got, output.String())
+	}
+	writeFile(t, dir, "missing.txt", "repaired")
+	s.Step(time.Time{})
+	got, err := os.ReadFile(filepath.Join(dir, "copy.txt"))
+	if err != nil || string(got) != "repaired" {
+		t.Fatalf("repaired build did not run: %q (%v), %s", got, err, output.String())
+	}
+}
