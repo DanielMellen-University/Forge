@@ -72,3 +72,27 @@ func TestParallelFailureStopsDependents(t *testing.T) {
 		t.Fatal("dependent ran after a failure")
 	}
 }
+
+func TestParallelSkipsUpToDate(t *testing.T) {
+	var src strings.Builder
+	src.WriteString("default all\ntask all { deps = [a, b, c] }\n")
+	for _, name := range []string{"a", "b", "c"} {
+		src.WriteString("task " + name + " {\n  outputs = [\"" + name + ".txt\"]\n  command = [" +
+			helper("copy", "in.txt", name+".txt") + "]\n}\n")
+	}
+	p := newProject(t, src.String())
+	p.write("in.txt", "x")
+	ran, _, err := p.buildJobs("all", 3)
+	if err != nil || len(ran) != 4 {
+		t.Fatalf("first build ran %v, err %v", ran, err)
+	}
+	ran, log, err := p.buildJobs("all", 3)
+	if err != nil || len(ran) != 0 {
+		t.Fatalf("second build ran %v, err %v\n%s", ran, err, log)
+	}
+	for _, name := range []string{"a", "b", "c", "all"} {
+		if !strings.Contains(log, "forge: "+name+" is up to date") {
+			t.Fatalf("log missing skip for %s:\n%s", name, log)
+		}
+	}
+}
