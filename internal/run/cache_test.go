@@ -41,3 +41,23 @@ func TestCacheRestoresDeletedOutputs(t *testing.T) {
 		t.Fatalf("ran %v, log %q", ran, log)
 	}
 }
+
+func TestCacheMissOnInputChange(t *testing.T) {
+	p := cacheProject(t)
+	p.wantRan("app", "gen", "app")
+	p.write("v.txt", "2")
+	p.remove("bin/app")
+	ran, log := p.build("app")
+	if strings.Join(ran, ",") != "gen,app" {
+		t.Fatalf("ran %v\n%s", ran, log)
+	}
+	if p.read("bin/app") != "2" {
+		t.Fatal("output not rebuilt from the new input")
+	}
+	// The new contents are cached too: deleting restores version 2.
+	p.remove("bin/app")
+	ran, _ = p.build("app")
+	if len(ran) != 0 || p.read("bin/app") != "2" {
+		t.Fatalf("ran %v, bin/app %q", ran, p.read("bin/app"))
+	}
+}
