@@ -66,3 +66,16 @@ func TestEmptyGlobAndIrrelevantFilesDoNotCauseSpuriousBuilds(t *testing.T) {
 	wantPatternBuild(t, dir, true)
 	wantPatternBuild(t, dir, false)
 }
+
+func TestBuildGlobsRelativeToSelectedBuildFile(t *testing.T) {
+	dir := t.TempDir()
+	project := patternProject(t, "src/**/*.go")
+	writeFile(t, dir, "src/irrelevant.go", "outside project")
+	file := filepath.Join(project, "forge.build")
+	wantPatternBuild(t, dir, true, "-f", file)
+	wantPatternBuild(t, dir, false, "-f", file)
+	writeFile(t, dir, "src/irrelevant.go", "still outside project")
+	wantPatternBuild(t, dir, false, "-f", file)
+	writeFile(t, project, "src/nested/match.go", "in project")
+	wantPatternBuild(t, dir, true, "-f", file)
+}
