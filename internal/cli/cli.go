@@ -24,6 +24,7 @@ Commands:
   check      Check the build file for errors
   list       List the tasks in the build file
   order      Show the order tasks would run in
+  watch      Rebuild when inputs change
   version    Show the forge version
 `
 
@@ -40,6 +41,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return ExitOK
+	case "watch":
+		return runWatch(args[1:], stdout, stderr)
 	case "build":
 		return runBuild(args[1:], stdout, stderr)
 	case "check":
