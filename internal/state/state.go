@@ -60,7 +60,12 @@ func Snapshot(dir string, t *buildfile.Task) (TaskState, error) {
 // SnapshotWithEnvironment takes the same filesystem snapshot as Snapshot
 // and fingerprints the configured environment with the arguments.
 func SnapshotWithEnvironment(dir string, t *buildfile.Task, env []string) (TaskState, error) {
-	inputs, err := buildfile.ExpandInputs(os.DirFS(dir), t.Inputs)
+	return SnapshotWithScope(dir, t, env, "")
+}
+
+// SnapshotWithScope excludes other profiles' generated artifacts from broad input globs.
+func SnapshotWithScope(dir string, t *buildfile.Task, env []string, outputRoot string) (TaskState, error) {
+	inputs, err := buildfile.ExpandProfileInputs(os.DirFS(dir), t.Inputs, outputRoot)
 	if err != nil {
 		return TaskState{}, err
 	}
