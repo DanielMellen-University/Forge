@@ -11,8 +11,10 @@ type File struct {
 
 // Profile is a named build-file configuration with an optional root task.
 type Profile struct {
-	Name    Value
-	Default *Value
+	Name     Value
+	Default  *Value
+	Settings []Setting
+	Env      []EnvBinding
 }
 
 // Setting is a project-level value declared with setting NAME = VALUE.

@@ -30,3 +30,23 @@ func TestProfileDuplicateDefaultIsLocated(t *testing.T) {
 		t.Fatalf("parse error = %v", err)
 	}
 }
+
+func TestParseProfileSettingsAndEnvironment(t *testing.T) {
+	file, err := Parse("profile.build", []byte(`profile debug {
+    setting mode = "debug value"
+    env MODE = setting mode default fallback
+    env EMPTY = ""
+    default app
+}
+profile release { setting mode = release }
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := file.Profiles[0]
+	if len(p.Settings) != 1 || p.Settings[0].Name.Text != "mode" || p.Settings[0].Value.Text != "debug value" ||
+		len(p.Env) != 2 || p.Env[0].Setting.Text != "mode" || p.Env[0].Value.Text != "fallback" ||
+		p.Env[1].Setting != nil || p.Env[1].Value.Text != "" || file.Profiles[1].Settings[0].Value.Text != "release" {
+		t.Fatalf("profile configuration was not preserved: %+v", p)
+	}
+}

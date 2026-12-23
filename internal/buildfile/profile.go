@@ -32,11 +32,28 @@ func (p *parser) parseProfile(f *File) error {
 		if p.cur.kind == tokEOF {
 			return errorf(name.Pos, "profile is missing its closing '}'")
 		}
-		if p.cur.kind != tokIdent || p.cur.text != "default" {
-			return errorf(p.cur.pos, "expected a profile default statement")
+		if p.cur.kind != tokIdent {
+			return errorf(p.cur.pos, "expected profile 'default', 'setting', or 'env'")
 		}
-		if err := p.parseProfileDefault(&profile); err != nil {
-			return err
+		switch p.cur.text {
+		case "default":
+			if err := p.parseProfileDefault(&profile); err != nil {
+				return err
+			}
+		case "setting":
+			setting, err := p.parseSettingAssignment()
+			if err != nil {
+				return err
+			}
+			profile.Settings = append(profile.Settings, setting)
+		case "env":
+			task := Task{Env: profile.Env}
+			if err := p.parseEnv(&task); err != nil {
+				return err
+			}
+			profile.Env = task.Env
+		default:
+			return errorf(p.cur.pos, "expected profile 'default', 'setting', or 'env'")
 		}
 		if p.cur.kind != tokRBrace {
 			if err := p.endSettingStatement(); err != nil {
