@@ -3,7 +3,7 @@ package buildfile
 // Validate checks a parsed build file and returns every problem found,
 // in file order. An empty result means the file is valid.
 func Validate(f *File) []*Error {
-	var errs []*Error
+	errs := validateSettings(f)
 	seen := map[string]Pos{}
 	for _, t := range f.Tasks {
 		if first, dup := seen[t.Name]; dup {
