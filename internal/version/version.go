@@ -2,4 +2,4 @@
 package version
 
 // Current is the version embedded in this source tree.
-const Current = "0.1.0-dev"
+const Current = "1.0.0"
