@@ -14,20 +14,29 @@ import (
 	"github.com/DanielMellen-University/Forge/internal/version"
 )
 
-func TestNativeCandidateContainsTheTestedForgeBinary(t *testing.T) {
+func buildNativeForge(t *testing.T, root string) (Target, string) {
+	t.Helper()
 	target := Target{OS: runtime.GOOS, Arch: runtime.GOARCH}
 	name, err := target.BinaryName()
 	if err != nil {
 		t.Skipf("native package test only runs on supported release targets: %v", err)
 	}
-	root := filepath.Join("..", "..")
-	workspace := t.TempDir()
-	binary := filepath.Join(workspace, name)
+	binary := filepath.Join(t.TempDir(), name)
 	build := exec.Command("go", "build", "-trimpath", "-buildvcs=false", "-o", binary, "./cmd/forge")
 	build.Dir = root
 	build.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build native candidate: %v\n%s", err, out)
+	}
+	return target, binary
+}
+
+func TestNativeCandidateContainsTheTestedForgeBinary(t *testing.T) {
+	root := filepath.Join("..", "..")
+	target, binary := buildNativeForge(t, root)
+	name, err := target.BinaryName()
+	if err != nil {
+		t.Fatal(err)
 	}
 	payload, err := Load(root, binary, target)
 	if err != nil {
