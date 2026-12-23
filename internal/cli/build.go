@@ -83,12 +83,24 @@ func chooseTarget(f *buildfile.File, args []string, stderr io.Writer) (string, i
 
 // printReport prints the build report in the chosen format. Text
 // goes to standard error with the other progress lines, so standard
-// output stays reserved for command output.
+// output stays reserved for command output. JSON goes to standard
+// output, where scripts can read it; command output still goes
+// there too, so a script that needs clean JSON should keep task
+// commands quiet. None prints no report.
 func printReport(format string, rep *runner.Report, stdout, stderr io.Writer) {
 	if rep == nil {
 		return
 	}
-	if format == "text" {
+	switch format {
+	case "text":
 		fmt.Fprint(stderr, rep.Text())
+	case "json":
+		data, err := rep.JSON()
+		if err != nil {
+			fmt.Fprintf(stderr, "forge: cannot render build report: %v\n", err)
+			return
+		}
+		fmt.Fprintln(stdout, string(data))
+	case "none":
 	}
 }
