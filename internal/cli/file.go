@@ -35,9 +35,15 @@ func parseFlags(fs *flag.FlagSet, args []string, stderr io.Writer) (done bool, c
 }
 
 // parseFlagsAnywhere parses flags that appear before or after positional
-// arguments, and returns the positional arguments in order. Only -f and
-// -h are accepted, with or without a following value.
-func parseFlagsAnywhere(fs *flag.FlagSet, args []string, stderr io.Writer) (rest []string, done bool, code int) {
+// arguments, and returns the positional arguments in order. The names in
+// valueFlags, plus f and file, take the following argument as their
+// value when it is not attached with =. Other flags must be boolean or
+// use =.
+func parseFlagsAnywhere(fs *flag.FlagSet, args []string, stderr io.Writer, valueFlags ...string) (rest []string, done bool, code int) {
+	takesValue := map[string]bool{"f": true, "file": true}
+	for _, name := range valueFlags {
+		takesValue[name] = true
+	}
 	var flags []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -51,7 +57,7 @@ func parseFlagsAnywhere(fs *flag.FlagSet, args []string, stderr io.Writer) (rest
 		}
 		flags = append(flags, a)
 		name := strings.TrimLeft(a, "-")
-		if !strings.Contains(name, "=") && (name == "f" || name == "file") && i+1 < len(args) {
+		if !strings.Contains(name, "=") && takesValue[name] && i+1 < len(args) {
 			i++
 			flags = append(flags, args[i])
 		}

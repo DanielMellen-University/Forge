@@ -17,6 +17,24 @@ type Runner struct {
 	Dir    string
 	Stdout io.Writer
 	Stderr io.Writer
+	// Jobs is the most tasks that may run at the same time during a
+	// build. Zero or less means automatic, based on the number of
+	// CPUs. One runs tasks strictly in dependency order.
+	Jobs int
+}
+
+func (r *Runner) stdout() io.Writer {
+	if r.Stdout == nil {
+		return io.Discard
+	}
+	return r.Stdout
+}
+
+func (r *Runner) stderr() io.Writer {
+	if r.Stderr == nil {
+		return io.Discard
+	}
+	return r.Stderr
 }
 
 // TaskError says which task failed and why.
@@ -39,7 +57,7 @@ func (r *Runner) Task(t *buildfile.Task) error {
 		for i, a := range c.Args {
 			args[i] = a.Text
 		}
-		fmt.Fprintf(r.Stderr, "  %s\n", quoteArgs(args))
+		fmt.Fprintf(r.stderr(), "  %s\n", quoteArgs(args))
 		if err := r.command(args); err != nil {
 			return &TaskError{Task: t.Name, Command: args, Err: err}
 		}
@@ -50,8 +68,8 @@ func (r *Runner) Task(t *buildfile.Task) error {
 func (r *Runner) command(args []string) error {
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir = r.Dir
-	cmd.Stdout = r.Stdout
-	cmd.Stderr = r.Stderr
+	cmd.Stdout = r.stdout()
+	cmd.Stderr = r.stderr()
 	cmd.Stdin = os.Stdin
 	err := cmd.Run()
 	var exitErr *exec.ExitError
