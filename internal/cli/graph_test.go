@@ -241,3 +241,17 @@ task inferred {
 		t.Fatalf("graph read required generated outputs: %v", err)
 	}
 }
+
+func TestGraphFormatsHandleAnEmptyBuildWithoutPhantomNodes(t *testing.T) {
+	dir := writeBuild(t, "# no tasks\n")
+	for format, want := range map[string]string{
+		"text":    "No tasks.\n",
+		"dot":     "digraph forge {\n  rankdir=LR;\n}\n",
+		"mermaid": "flowchart LR\n",
+	} {
+		code, out, errb := run(t, dir, "graph", "--format", format)
+		if code != ExitOK || errb != "" || out != want {
+			t.Fatalf("format=%s code=%d stdout=%q stderr=%q, want %q", format, code, out, errb, want)
+		}
+	}
+}
