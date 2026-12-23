@@ -34,6 +34,12 @@ func ExpandInputs(fsys fs.FS, inputs []Value) ([]string, error) {
 // expandPattern walks only directories that match the next segment,
 // rather than enumerating the entire build folder for every pattern.
 func expandPattern(fsys fs.FS, dir string, parts []string, matches map[string]bool) error {
+	part, last := parts[0], len(parts) == 1
+	if part == "**" && !last {
+		if err := expandPattern(fsys, dir, parts[1:], matches); err != nil {
+			return err
+		}
+	}
 	entries, err := fs.ReadDir(fsys, dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -41,14 +47,17 @@ func expandPattern(fsys fs.FS, dir string, parts []string, matches map[string]bo
 	if err != nil {
 		return fmt.Errorf("read %q: %w", dir, err)
 	}
-	part, last := parts[0], len(parts) == 1
 	for _, entry := range entries {
-		if !matchSegment(part, entry.Name()) {
+		if part != "**" && !matchSegment(part, entry.Name()) {
 			continue
 		}
 		file := path.Join(dir, entry.Name())
 		if entry.IsDir() {
-			if !last {
+			if part == "**" && !last {
+				if err := expandPattern(fsys, file, parts, matches); err != nil {
+					return err
+				}
+			} else if !last {
 				if err := expandPattern(fsys, file, parts[1:], matches); err != nil {
 					return err
 				}

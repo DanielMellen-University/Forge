@@ -41,3 +41,18 @@ func TestExpandSingleStarFiles(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+func TestExpandRecursiveStarAtAnyDepth(t *testing.T) {
+	files := fstest.MapFS{
+		"src/z.go":         {},
+		"src/one/a.txt":    {},
+		"src/one/two/y.go": {},
+		"src/other/a.go":   {},
+		"outside/x.go":     {},
+	}
+	got := expand(t, files, "src/**/*.go")
+	want := []string{"src/one/two/y.go", "src/other/a.go", "src/z.go"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
