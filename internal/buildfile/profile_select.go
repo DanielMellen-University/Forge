@@ -9,6 +9,9 @@ import (
 // ProfileOutputDirectory is reserved for the artifacts of profile-aware builds.
 const ProfileOutputDirectory = "forge-out"
 
+// ProfileOutputToken expands as literal text, not shell substitution.
+const ProfileOutputToken = "{{out}}"
+
 // UnknownProfile identifies a missing profile without echoing malformed names.
 type UnknownProfile struct{ Name string }
 
@@ -38,6 +41,7 @@ func (f *File) SelectProfile(name string) (*File, error) {
 	selected.Profiles = nil
 	selected.profileOutputRoot = ProfileOutputDirectory + "/default"
 	if name == "" {
+		selected.expandProfileTasks(nil)
 		return &selected, nil
 	}
 	if !ValidProfileName(name) {
@@ -52,14 +56,7 @@ func (f *File) SelectProfile(name string) (*File, error) {
 				selected.Default = &root
 			}
 			selected.Settings = overlayProfileSettings(f.Settings, candidate.Settings)
-			if len(candidate.Env) != 0 {
-				selected.Tasks = make([]*Task, 0, len(f.Tasks))
-				for _, task := range f.Tasks {
-					effective := *task
-					effective.Env = overlayProfileEnv(task.Env, candidate.Env)
-					selected.Tasks = append(selected.Tasks, &effective)
-				}
-			}
+			selected.expandProfileTasks(candidate.Env)
 			return &selected, nil
 		}
 	}
@@ -96,6 +93,30 @@ func overlayProfileEnv(base, overrides []EnvBinding) []EnvBinding {
 		} else {
 			out = append(out, binding)
 		}
+	}
+	return out
+}
+
+func (f *File) expandProfileTasks(overrides []EnvBinding) {
+	tasks := make([]*Task, 0, len(f.Tasks))
+	for _, original := range f.Tasks {
+		task := *original
+		task.Env = overlayProfileEnv(task.Env, overrides)
+		task.Inputs = expandProfileValues(task.Inputs, f.profileOutputRoot)
+		task.Outputs = expandProfileValues(task.Outputs, f.profileOutputRoot)
+		task.Commands = slices.Clone(task.Commands)
+		for i := range task.Commands {
+			task.Commands[i].Args = expandProfileValues(task.Commands[i].Args, f.profileOutputRoot)
+		}
+		tasks = append(tasks, &task)
+	}
+	f.Tasks = tasks
+}
+
+func expandProfileValues(values []Value, root string) []Value {
+	out := slices.Clone(values)
+	for i := range out {
+		out[i].Text = strings.ReplaceAll(out[i].Text, ProfileOutputToken, root)
 	}
 	return out
 }

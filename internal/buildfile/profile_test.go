@@ -146,3 +146,34 @@ profile release {
 		t.Fatal("selection changed base environment or settings")
 	}
 }
+
+func TestSelectProfileExpandsOutputPathsInputsAndCommandArgs(t *testing.T) {
+	file, err := ParseValidated("p.build", []byte(`task app {
+    inputs = ["{{out}}/src/**/*.go", "source.go"]
+    outputs = ["{{out}}/app"]
+    command = [tool, "--output={{out}}/app", "literal argument"]
+}
+profile debug {}
+profile release {}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, choice := range []struct{ profile, dir string }{{"debug", "debug"}, {"release", "release"}, {"", "default"}} {
+		selected, err := file.SelectProfile(choice.profile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		task := selected.Task("app")
+		root := "forge-out/" + choice.dir
+		if task.Inputs[0].Text != root+"/src/**/*.go" || task.Inputs[1].Text != "source.go" ||
+			task.Outputs[0].Text != root+"/app" || task.Commands[0].Args[1].Text != "--output="+root+"/app" ||
+			task.Commands[0].Args[2].Text != "literal argument" {
+			t.Fatalf("unexpected expanded task: %+v", task)
+		}
+	}
+	if file.Task("app").Outputs[0].Text != "{{out}}/app" ||
+		file.Task("app").Commands[0].Args[1].Text != "--output={{out}}/app" {
+		t.Fatal("expansion modified source template")
+	}
+}
