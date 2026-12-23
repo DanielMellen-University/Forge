@@ -3,7 +3,7 @@ package state
 // Reasons a task is rebuilt. An empty reason means the task is up to date.
 const (
 	ReasonNoRecord      = "no previous build recorded"
-	ReasonCommand       = "command changed"
+	ReasonCommand       = "command or environment changed"
 	ReasonInputs        = "inputs changed"
 	ReasonInputChanged  = "input changed: "
 	ReasonInputMissing  = "input missing: "

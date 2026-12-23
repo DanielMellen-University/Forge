@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/DanielMellen-University/Forge/internal/buildfile"
+	"github.com/DanielMellen-University/Forge/internal/state"
 )
 
 func TestTaskEnvironmentIsLocalAndNotLogged(t *testing.T) {
@@ -105,6 +106,13 @@ func TestSettingsSeparateIncrementalAndCacheEntries(t *testing.T) {
 		}
 		if _, err := r.Build(f, "t"); err != nil {
 			t.Fatal(err)
+		}
+		if step.override == "green" && !step.remove {
+			report := r.LastReport()
+			if len(report.Tasks) != 1 || report.Tasks[0].Reason != state.ReasonCommand ||
+				!strings.Contains(report.Tasks[0].Reason, "environment") {
+				t.Fatalf("environment-only rebuild report = %+v", report.Tasks)
+			}
 		}
 		got, err := os.ReadFile(filepath.Join(dir, "color.txt"))
 		if err != nil || string(got) != step.want || !strings.Contains(log.String(), step.status) {
