@@ -57,3 +57,12 @@ func MatchInput(input, file string) bool {
 	}
 	return prev[len(names)]
 }
+
+func checkInputPattern(input string) string {
+	for _, part := range strings.Split(input, "/") {
+		if part != "**" && strings.Contains(part, "**") {
+			return "recursive wildcard '**' must be a whole path segment"
+		}
+	}
+	return ""
+}

@@ -33,7 +33,11 @@ func Validate(f *File) []*Error {
 			list []Value
 		}{{"inputs", t.Inputs}, {"outputs", t.Outputs}} {
 			for _, v := range group.list {
-				if why := checkPath(v.Text); why != "" {
+				why := checkPath(v.Text)
+				if why == "" && group.key == "inputs" {
+					why = checkInputPattern(v.Text)
+				}
+				if why != "" {
 					errs = append(errs, errorf(v.Pos, "%s of task %q: %s: %q", group.key, t.Name, why, v.Text))
 				}
 			}
