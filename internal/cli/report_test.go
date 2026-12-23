@@ -130,3 +130,26 @@ func TestBuildPrintsJSONReport(t *testing.T) {
 		t.Fatalf("report %+v", failed)
 	}
 }
+
+func TestBuildReportListsRestoredTasks(t *testing.T) {
+	dir := incrementalProject(t)
+	if code, _, errb := run(t, dir, "build"); code != ExitOK {
+		t.Fatalf("code %d, stderr %q", code, errb)
+	}
+	if err := os.Remove(filepath.Join(dir, "bin", "app")); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errb := run(t, dir, "build")
+	if code != ExitOK {
+		t.Fatalf("code %d, stderr %q", code, errb)
+	}
+	for _, want := range []string{
+		"  gen: skipped (up to date)\n",
+		"  app: restored from cache (output missing: bin/app)\n",
+		"summary: 0 ran, 1 restored, 1 skipped, 0 failed, 0 not-run\n",
+	} {
+		if !strings.Contains(errb, want) {
+			t.Fatalf("stderr missing %q:\n%s", want, errb)
+		}
+	}
+}
