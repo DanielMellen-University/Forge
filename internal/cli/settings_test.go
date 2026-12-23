@@ -24,6 +24,7 @@ func TestMalformedSettingFlagDoesNotEchoInput(t *testing.T) {
 	for _, args := range [][]string{
 		{"--set", "sensitive-placeholder"},
 		{"--set=9name=sensitive-placeholder"},
+		{"---set=mode=sensitive-placeholder"},
 		{"--set", "ok=sensitive-placeholder\x00"},
 		{"--set"},
 	} {

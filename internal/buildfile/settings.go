@@ -8,14 +8,14 @@ func (p *parser) parseSetting(f *File) error {
 	if err != nil {
 		return err
 	}
-	if err := p.expect(tokEquals); err != nil {
+	if err := p.expectSettingEquals(); err != nil {
 		return err
 	}
 	value, err := p.parseValue()
 	if err != nil {
 		return err
 	}
-	if err := p.endStatement(); err != nil {
+	if err := p.endSettingStatement(); err != nil {
 		return err
 	}
 	f.Settings = append(f.Settings, Setting{Name: name, Value: value})
@@ -38,7 +38,7 @@ func (p *parser) parseEnv(t *Task) error {
 	if err != nil {
 		return err
 	}
-	if err := p.expect(tokEquals); err != nil {
+	if err := p.expectSettingEquals(); err != nil {
 		return err
 	}
 	binding := EnvBinding{Name: name}
@@ -69,10 +69,26 @@ func (p *parser) parseEnv(t *Task) error {
 		binding.Value = value
 	}
 	if p.cur.kind != tokRBrace {
-		if err := p.endStatement(); err != nil {
+		if err := p.endSettingStatement(); err != nil {
 			return err
 		}
 	}
 	t.Env = append(t.Env, binding)
 	return nil
+}
+
+// Configuration syntax errors don't repeat the adjacent token: it can
+// be the intended setting value separated by a missing delimiter.
+func (p *parser) expectSettingEquals() error {
+	if p.cur.kind != tokEquals {
+		return errorf(p.cur.pos, "expected '=' before the value")
+	}
+	return p.advance()
+}
+
+func (p *parser) endSettingStatement() error {
+	if p.cur.kind == tokNewline || p.cur.kind == tokEOF {
+		return nil
+	}
+	return errorf(p.cur.pos, "expected end of line after the value")
 }

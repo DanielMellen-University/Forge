@@ -59,6 +59,10 @@ func parseFlagsAnywhere(fs *flag.FlagSet, args []string, stderr io.Writer, value
 		key, value, assigned := strings.Cut(name, "=")
 		if opt := fs.Lookup(key); opt != nil {
 			if settings, ok := opt.Value.(*settingOverrides); ok {
+				if a != "-"+name && a != "--"+name {
+					fmt.Fprintf(stderr, "forge %s: --set: invalid flag spelling\n", fs.Name())
+					return nil, true, ExitUsage
+				}
 				// flag.FlagSet would print the full malformed value on
 				// error. Consume this value here, without echoing it.
 				if !assigned && i+1 < len(args) {

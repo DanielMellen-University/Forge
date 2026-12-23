@@ -1,6 +1,9 @@
 package buildfile
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseSettingDeclarations(t *testing.T) {
 	f, err := Parse("forge.build", []byte("setting mode = release\nsetting label = \"spaced text\"\nsetting empty = \"\""))
@@ -48,5 +51,19 @@ func TestParseEnvironmentSettingReferences(t *testing.T) {
 	}
 	if c.Setting != nil || c.Value.Text != "setting" {
 		t.Fatalf("quoted keyword must remain literal: %+v", c)
+	}
+}
+
+func TestMalformedSettingSyntaxDoesNotEchoValues(t *testing.T) {
+	for _, src := range []string{
+		"setting mode \"private-marker\"\n",
+		"setting mode = documented \"private-marker\"\n",
+		"task a { env MODE \"private-marker\" }\n",
+		"task a { env MODE = setting mode default fallback \"private-marker\" }\n",
+	} {
+		_, err := Parse("forge.build", []byte(src))
+		if err == nil || strings.Contains(err.Error(), "private-marker") {
+			t.Fatalf("expected redacted syntax error, got %v", err)
+		}
 	}
 }
