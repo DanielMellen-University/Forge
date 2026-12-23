@@ -93,3 +93,19 @@ func TestHashInputNoticesSameSizeContentChangeAndMissingPath(t *testing.T) {
 		t.Fatal("directory must not be hashed as an input file")
 	}
 }
+
+func TestObserveTracksConfigAndInputContentSeparately(t *testing.T) {
+	dir := t.TempDir()
+	src := "default a\ntask a { inputs = [\"src/*.txt\"] }\n"
+	path := write(t, dir, "forge.build", src)
+	write(t, dir, "src/a.txt", "a")
+	first, err := Observe(path, "")
+	if err != nil || first.Snapshot.BuildFile != src || first.File.Task("a") == nil || first.Snapshot.Inputs["src/a.txt"] == "" {
+		t.Fatalf("initial snapshot: %+v, %v", first, err)
+	}
+	write(t, dir, "src/b.txt", "b")
+	second, err := Observe(path, "")
+	if err != nil || first.Snapshot.equal(second.Snapshot) || second.Snapshot.BuildFile != src || second.Snapshot.Inputs["src/b.txt"] == "" {
+		t.Fatalf("expanded snapshot: %+v, %v", second, err)
+	}
+}

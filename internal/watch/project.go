@@ -84,3 +84,33 @@ func hashInput(dir, input string) (string, error) {
 	}
 	return state.HashFile(dir, input)
 }
+
+// Project holds the build plan and watched files from one observation.
+type Project struct {
+	Snapshot Snapshot
+	File     *buildfile.File
+	Dir      string
+	Target   string
+}
+
+// Observe only reads the configuration and reachable source inputs. The
+// caller can pass the parsed File directly to the regular build runner.
+func Observe(path, target string) (Project, error) {
+	p, err := readPlan(path, target)
+	if err != nil {
+		return Project{}, err
+	}
+	paths, err := p.paths()
+	if err != nil {
+		return Project{}, err
+	}
+	inputs := make(map[string]string, len(paths))
+	for _, input := range paths {
+		h, err := hashInput(p.dir, input)
+		if err != nil {
+			return Project{}, err
+		}
+		inputs[input] = h
+	}
+	return Project{Snapshot: Snapshot{BuildFile: p.source, Inputs: inputs}, File: p.file, Target: p.target, Dir: p.dir}, nil
+}
