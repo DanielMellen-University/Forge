@@ -44,6 +44,11 @@ func (r *Runner) Build(f *buildfile.File, target string) ([]string, error) {
 		r.lastReport = &Report{Target: target, Tasks: []TaskReport{}}
 		return nil, err
 	}
+	if f.ProfileOutputRoot() != "" {
+		if err := checkProfileStorage(r.Dir, f.ProfileName()); err != nil {
+			return nil, err
+		}
+	}
 	settings, err := buildfile.ResolveSettings(f, r.Settings)
 	if err != nil {
 		r.lastReport = &Report{Target: target, Tasks: []TaskReport{}}
@@ -54,6 +59,11 @@ func (r *Runner) Build(f *buildfile.File, target string) ([]string, error) {
 		task := f.Task(name)
 		if err := f.CheckProfileTaskOutputs(task); err != nil {
 			return nil, err
+		}
+		if f.ProfileOutputRoot() != "" {
+			if err := checkProfileFiles(r.Dir, task); err != nil {
+				return nil, err
+			}
 		}
 		env, err := buildfile.ResolveEnvironment(task, settings)
 		if err != nil {
@@ -135,6 +145,13 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 			name := ready[best]
 			ready = append(ready[:best], ready[best+1:]...)
 			t := f.Task(name)
+			if outputRoot != "" {
+				if err := checkProfileFiles(r.Dir, t); err != nil {
+					failed = err
+					record(failedEntry(name, "", failed))
+					break
+				}
+			}
 			before, err := state.SnapshotWithScope(r.Dir, t, environments[name], outputRoot)
 			if err != nil {
 				failed = fmt.Errorf("task %q: %w", name, err)
@@ -190,6 +207,12 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 				if err := r.task(t, environments[name]); err != nil {
 					results <- taskResult{name: name, reason: reason, durationMs: elapsed(), err: err}
 					return
+				}
+				if outputRoot != "" {
+					if err := checkProfileFiles(r.Dir, t); err != nil {
+						results <- taskResult{name: name, reason: reason, durationMs: elapsed(), err: err}
+						return
+					}
 				}
 				after, err := state.SnapshotWithScope(r.Dir, t, environments[name], outputRoot)
 				if err != nil {
