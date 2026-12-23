@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/DanielMellen-University/Forge/internal/watch"
 )
 
 func copyPipeline(t *testing.T, root string) string {
@@ -67,5 +69,36 @@ func TestBundledPipelineProfilesPatternsAndCache(t *testing.T) {
 		!strings.Contains(out, "blue is up to date") || !strings.Contains(read("debug", "report.txt"), "new demo color") ||
 		read("release", "report.txt") != initialRelease {
 		t.Fatalf("recursive pattern/profile invalidation not isolated: %s", out)
+	}
+}
+
+func TestBundledPipelineWatchObservesNestedSourcesNotOtherProfileArtifacts(t *testing.T) {
+	example := copyPipeline(t, filepath.Join("..", ".."))
+	file := filepath.Join(example, "forge.build")
+	before, err := watch.ObserveProfile(file, "", "debug")
+	if err != nil || before.Target != "report" ||
+		before.Snapshot.Inputs["data/red/nested/note.txt"] == "" {
+		t.Fatalf("initial watch plan = %+v, %v", before, err)
+	}
+	for name, value := range map[string]string{
+		"data/red/nested/fresh.txt":       "another synthetic color",
+		"forge-out/release/unwatched.txt": "sibling artifact",
+	} {
+		path := filepath.Join(example, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(value), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	after, err := watch.ObserveProfile(file, "", "debug")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Snapshot.Inputs["data/red/nested/fresh.txt"] == "" ||
+		after.Snapshot.Inputs["forge-out/release/unwatched.txt"] != "" ||
+		len(after.Snapshot.Inputs) != len(before.Snapshot.Inputs)+1 {
+		t.Fatalf("watch plan did not scope discovered inputs: before=%+v after=%+v", before.Snapshot.Inputs, after.Snapshot.Inputs)
 	}
 }
