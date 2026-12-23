@@ -49,3 +49,19 @@ func TestNewState(t *testing.T) {
 		t.Fatalf("new state %+v", s)
 	}
 }
+
+func TestSnapshotWithEnvironmentChangesIncrementalReason(t *testing.T) {
+	dir := t.TempDir()
+	task := parseTask(t, "")
+	a, err := SnapshotWithEnvironment(dir, task, []string{"MODE=one"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := SnapshotWithEnvironment(dir, task, []string{"MODE=two"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reason := Check(&a, b, ""); reason != ReasonCommand {
+		t.Fatalf("environment-only change reason = %q, want %q", reason, ReasonCommand)
+	}
+}

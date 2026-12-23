@@ -22,7 +22,7 @@ const (
 // must run. Checks run in this order, and the first match wins:
 //
 //  1. no saved record
-//  2. the command hash differs
+//  2. the execution hash (command or environment) differs
 //  3. the set of declared inputs differs
 //  4. a declared input went missing, or its hash differs
 //  5. the set of declared outputs differs

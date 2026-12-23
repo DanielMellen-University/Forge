@@ -25,7 +25,7 @@ type State struct {
 
 // TaskState describes one task after its last successful run.
 type TaskState struct {
-	// Commands is the CommandHash of the task when it ran.
+	// Commands is the execution hash (arguments and explicit environment) when the task ran.
 	Commands string `json:"commands"`
 	// Inputs maps each literal or expanded input, by Key, to its hash before the run.
 	Inputs map[string]string `json:"inputs"`
@@ -54,6 +54,12 @@ func HashFiles(dir string, paths []string) (map[string]string, error) {
 // Snapshot returns the current state of t: its command hash and the
 // hashes of its inputs and outputs as they are on disk now.
 func Snapshot(dir string, t *buildfile.Task) (TaskState, error) {
+	return SnapshotWithEnvironment(dir, t, nil)
+}
+
+// SnapshotWithEnvironment takes the same filesystem snapshot as Snapshot
+// and fingerprints the configured environment with the arguments.
+func SnapshotWithEnvironment(dir string, t *buildfile.Task, env []string) (TaskState, error) {
 	inputs, err := buildfile.ExpandInputs(os.DirFS(dir), t.Inputs)
 	if err != nil {
 		return TaskState{}, err
@@ -67,7 +73,7 @@ func Snapshot(dir string, t *buildfile.Task) (TaskState, error) {
 	if err != nil {
 		return TaskState{}, err
 	}
-	return TaskState{Commands: CommandHash(t), Inputs: in, Outputs: out}, nil
+	return TaskState{Commands: ExecutionHash(t, env), Inputs: in, Outputs: out}, nil
 }
 
 func texts(vs []buildfile.Value) []string {
