@@ -31,3 +31,15 @@ func TestBuildJobsFlagForms(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildJobsNegative(t *testing.T) {
+	dir := writeBuild(t, "task a {}\n")
+	code, _, errb := run(t, dir, "build", "-j", "-1", "a")
+	if code != ExitUsage || !strings.Contains(errb, "-j must be 0 or more") {
+		t.Fatalf("code %d, stderr %q", code, errb)
+	}
+	code, _, errb = run(t, dir, "build", "-j", "many", "a")
+	if code != ExitUsage || !strings.Contains(errb, "many") {
+		t.Fatalf("code %d, stderr %q", code, errb)
+	}
+}
