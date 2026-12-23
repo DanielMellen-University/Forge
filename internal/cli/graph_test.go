@@ -57,3 +57,17 @@ func TestGraphScopeAndUsageErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestGraphDiagnosticsDoNotEchoInputTokens(t *testing.T) {
+	const secret = "synthetic-secret-token"
+	for _, input := range []string{
+		"\"" + secret + "\"\n",
+		"task app { inputs = [\"../" + secret + "\"] }\n",
+	} {
+		code, out, errb := run(t, writeBuild(t, input), "graph")
+		if code != ExitError || out != "" || strings.Contains(errb, secret) ||
+			!strings.Contains(errb, "forge.build:1:") || !strings.Contains(errb, "forge check") {
+			t.Fatalf("code=%d stdout=%q stderr=%q", code, out, errb)
+		}
+	}
+}

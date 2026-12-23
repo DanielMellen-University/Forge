@@ -5,6 +5,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"strconv"
+	"unicode"
 
 	"github.com/DanielMellen-University/Forge/internal/buildfile"
 	"github.com/DanielMellen-University/Forge/internal/graph"
@@ -28,7 +31,7 @@ func runGraph(args []string, stdout, stderr io.Writer) int {
 	}
 	description, err := buildfile.Read(*file)
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		printGraphReadError(stderr, *file, err)
 		return ExitError
 	}
 	g := graph.Build(description)
@@ -44,9 +47,39 @@ func runGraph(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "forge graph: %v\n", unknown)
 			return ExitUsage
 		}
-		fmt.Fprintf(stderr, "%s: %v\n", *file, err)
+		fmt.Fprintf(stderr, "%s: %v\n", graphPath(*file), err)
 		return ExitError
 	}
 	fmt.Fprint(stdout, drawing.Text())
 	return ExitOK
+}
+
+// Graph output is routinely captured as a shareable artifact. Parse errors
+// can contain arbitrary input tokens, so preserve location but omit tokens.
+func printGraphReadError(w io.Writer, path string, err error) {
+	var located *buildfile.Error
+	var invalid buildfile.Errors
+	var fileErr *os.PathError
+	switch {
+	case errors.As(err, &located):
+		fmt.Fprintf(w, "%s:%d:%d: invalid build file syntax; run forge check for details\n",
+			graphPath(located.Pos.File), located.Pos.Line, located.Pos.Col)
+	case errors.As(err, &invalid) && len(invalid) > 0:
+		p := invalid[0].Pos
+		fmt.Fprintf(w, "%s:%d:%d: invalid build file; run forge check for details\n",
+			graphPath(p.File), p.Line, p.Col)
+	case errors.As(err, &fileErr):
+		fmt.Fprintf(w, "%s: cannot read build file: %v\n", graphPath(path), fileErr.Err)
+	default:
+		fmt.Fprintf(w, "%s: cannot read build file\n", graphPath(path))
+	}
+}
+
+func graphPath(path string) string {
+	for _, r := range path {
+		if !unicode.IsGraphic(r) {
+			return strconv.QuoteToGraphic(path)
+		}
+	}
+	return path
 }
