@@ -13,9 +13,10 @@ import (
 
 // taskResult is the outcome of one task that ran in a goroutine.
 type taskResult struct {
-	name  string
-	after state.TaskState
-	err   error
+	name   string
+	reason string
+	after  state.TaskState
+	err    error
 }
 
 // Build runs target and the tasks it needs, skipping tasks that are up
@@ -151,14 +152,14 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 			}
 			fmt.Fprintf(r.stderr(), "forge: running %s\n", name)
 			running++
-			go func(name string, t *buildfile.Task, before state.TaskState, key string) {
+			go func(name string, t *buildfile.Task, before state.TaskState, key, reason string) {
 				if err := r.Task(t); err != nil {
-					results <- taskResult{name: name, err: err}
+					results <- taskResult{name: name, reason: reason, err: err}
 					return
 				}
 				after, err := state.Snapshot(r.Dir, t)
 				if err != nil {
-					results <- taskResult{name: name, err: fmt.Errorf("task %q: %w", name, err)}
+					results <- taskResult{name: name, reason: reason, err: fmt.Errorf("task %q: %w", name, err)}
 					return
 				}
 				// Inputs are recorded as they were before the run,
@@ -169,8 +170,8 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 						fmt.Fprintf(r.stderr(), "forge: cannot store %s in cache: %v\n", name, err)
 					}
 				}
-				results <- taskResult{name: name, after: after}
-			}(name, t, before, key)
+				results <- taskResult{name: name, reason: reason, after: after}
+			}(name, t, before, key, reason)
 		}
 		if running == 0 {
 			break
@@ -185,6 +186,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 			continue
 		}
 		ran[res.name] = true
+		record(TaskReport{Task: res.name, Status: StatusRan, Reason: res.reason})
 		st.Tasks[res.name] = res.after
 		if err := st.Save(r.Dir); err != nil {
 			fmt.Fprintf(r.stderr(), "forge: cannot save build state: %v\n", err)
