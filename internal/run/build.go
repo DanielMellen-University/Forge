@@ -146,6 +146,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 					if err := st.Save(r.Dir); err != nil {
 						fmt.Fprintf(r.stderr(), "forge: cannot save build state: %v\n", err)
 					}
+					record(TaskReport{Task: name, Status: StatusRestored, Reason: reason})
 					finish(name)
 					continue
 				}
