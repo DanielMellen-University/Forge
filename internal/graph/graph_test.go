@@ -148,3 +148,17 @@ func TestNeededIgnoresCycleElsewhere(t *testing.T) {
 		t.Fatal("full order should report the cycle")
 	}
 }
+
+func TestGlobDependenciesOnDeclaredOutputs(t *testing.T) {
+	g := Build(load(t, "task app {\n inputs = [\"src/**/*.go\"]\n outputs = [\"src/own.go\"]\n}\n"+
+		"task second { outputs = [\"src/z/deep.go\"] }\n"+
+		"task first { outputs = [\"src/root.go\", \"src/another.go\"] }\n"+
+		"task unrelated { outputs = [\"src/ignore.txt\"] }\n"))
+	got := g.Deps("app")
+	if len(got) != 2 || got[0] != (Edge{"second", "src/z/deep.go"}) || got[1] != (Edge{"first", "src/root.go"}) {
+		t.Fatalf("unexpected pattern edges: %+v", got)
+	}
+	if needed, err := g.Needed("app"); err != nil || strings.Join(needed, " ") != "second first app" {
+		t.Errorf("required tasks %v, err %v", needed, err)
+	}
+}
