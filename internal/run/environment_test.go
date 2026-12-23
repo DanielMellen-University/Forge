@@ -112,3 +112,41 @@ func TestSettingsSeparateIncrementalAndCacheEntries(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyEffectiveTaskBindingsInfluenceItsExecutionKey(t *testing.T) {
+	const key = "FORGE_TEST_LABEL"
+	dir := t.TempDir()
+	var log bytes.Buffer
+	r := &Runner{Dir: dir, Stderr: &log, Settings: map[string]string{"used": "synthetic-override-value"}}
+	for i, setting := range []string{"one", "two"} {
+		src := "setting used = " + setting + "\nsetting unused = " + setting + "\ntask t {\n outputs = [\"out.txt\"]\n env " + key + " = setting used default " + setting + "\n command = [" + helper("envwrite", key, "out.txt") + "]\n}\n"
+		f, err := buildfile.ParseValidated("forge.build", []byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		log.Reset()
+		ran, err := r.Build(f, "t")
+		if err != nil || (i == 0 && len(ran) != 1) || (i == 1 && (len(ran) != 0 || !strings.Contains(log.String(), "up to date"))) {
+			t.Fatalf("iteration %d ran %v, error %v, log %q", i, ran, err, &log)
+		}
+	}
+	root := filepath.Join(dir, ".forge")
+	checked := map[string]int{}
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || (d.Name() != "state.json" && d.Name() != "manifest.json") {
+			return nil
+		}
+		checked[d.Name()]++
+		content, err := os.ReadFile(path)
+		if strings.Contains(string(content), "synthetic-override-value") {
+			t.Errorf("raw assignment value in %s", path)
+		}
+		return err
+	})
+	if err != nil || checked["state.json"] != 1 || checked["manifest.json"] != 1 {
+		t.Fatalf("checked metadata %v, error %v", checked, err)
+	}
+}
