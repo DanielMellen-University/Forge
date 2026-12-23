@@ -6,6 +6,13 @@ type File struct {
 	Default  *Value // nil when the file sets no default task
 	Tasks    []*Task
 	Settings []Setting
+	Profiles []Profile
+}
+
+// Profile is a named build-file configuration with an optional root task.
+type Profile struct {
+	Name    Value
+	Default *Value
 }
 
 // Setting is a project-level value declared with setting NAME = VALUE.
