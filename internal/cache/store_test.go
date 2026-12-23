@@ -65,3 +65,28 @@ func TestStoreSkipsMissingOutputs(t *testing.T) {
 		t.Fatalf("no outputs: stored %v, err %v", stored, err)
 	}
 }
+
+func TestStatsAndClear(t *testing.T) {
+	dir := t.TempDir()
+	entries, bytes, err := Stats(dir)
+	if err != nil || entries != 0 || bytes != 0 {
+		t.Fatalf("empty: %d entries, %d bytes, err %v", entries, bytes, err)
+	}
+	write(t, dir, "a.txt", "a")
+	write(t, dir, "b.txt", "bb")
+	Store(dir, "k1", "a", []string{"a.txt"})
+	Store(dir, "k2", "b", []string{"b.txt"})
+	entries, bytes, err = Stats(dir)
+	if err != nil || entries != 2 || bytes == 0 {
+		t.Fatalf("stats: %d entries, %d bytes, err %v", entries, bytes, err)
+	}
+	if err := Clear(dir); err != nil {
+		t.Fatal(err)
+	}
+	if Has(dir, "k1") || Has(dir, "k2") {
+		t.Fatal("entries remain after clear")
+	}
+	if err := Clear(dir); err != nil {
+		t.Fatalf("second clear: %v", err)
+	}
+}
