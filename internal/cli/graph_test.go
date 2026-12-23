@@ -36,3 +36,24 @@ func TestGraphHelpDoesNotReadBuildFile(t *testing.T) {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, errb)
 	}
 }
+
+func TestGraphScopeAndUsageErrors(t *testing.T) {
+	dir := writeBuild(t, drawingSample)
+	code, out, errb := run(t, dir, "graph", "app", "-f", "forge.build")
+	if code != ExitOK || errb != "" || !strings.Contains(out, "app (default, target)") ||
+		strings.Contains(out, "independent") {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, errb)
+	}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"graph", "missing"}, "forge graph: unknown task"},
+		{[]string{"graph", "app", "style"}, "expected at most one task"},
+	} {
+		code, out, errb = run(t, dir, tc.args...)
+		if code != ExitUsage || out != "" || !strings.Contains(errb, tc.want) {
+			t.Fatalf("args=%v code=%d stdout=%q stderr=%q", tc.args, code, out, errb)
+		}
+	}
+}

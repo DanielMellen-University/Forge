@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -14,19 +15,35 @@ func runGraph(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("graph", flag.ContinueOnError)
 	file := fileFlag(fs)
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: forge graph [-f buildfile]")
+		fmt.Fprintln(stderr, "Usage: forge graph [-f buildfile] [task]")
 		fs.PrintDefaults()
 	}
-	if done, code := parseFlags(fs, args, stderr); done {
+	rest, done, code := parseFlagsAnywhere(fs, args, stderr)
+	if done {
 		return code
+	}
+	if len(rest) > 1 {
+		fmt.Fprintf(stderr, "forge graph: expected at most one task, got %d\n", len(rest))
+		return ExitUsage
 	}
 	description, err := buildfile.Read(*file)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return ExitError
 	}
-	drawing, err := graph.Build(description).Draw()
+	g := graph.Build(description)
+	var drawing graph.Drawing
+	if len(rest) == 1 {
+		drawing, err = g.DrawFor(rest[0])
+	} else {
+		drawing, err = g.Draw()
+	}
 	if err != nil {
+		var unknown *graph.UnknownDrawingTarget
+		if errors.As(err, &unknown) {
+			fmt.Fprintf(stderr, "forge graph: %v\n", unknown)
+			return ExitUsage
+		}
 		fmt.Fprintf(stderr, "%s: %v\n", *file, err)
 		return ExitError
 	}
