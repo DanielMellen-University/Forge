@@ -23,3 +23,24 @@ func matchSegment(pattern, name string) bool {
 	}
 	return true
 }
+
+// IsInputPattern reports whether an input uses wildcard syntax.
+func IsInputPattern(input string) bool {
+	return strings.Contains(input, "*")
+}
+
+// MatchInput matches a slash-separated input against a slash-separated
+// file path. Matching is case sensitive on all platforms.
+func MatchInput(input, file string) bool {
+	parts := strings.Split(CleanPath(input), "/")
+	names := strings.Split(CleanPath(file), "/")
+	if len(parts) != len(names) {
+		return false
+	}
+	for i, part := range parts {
+		if !matchSegment(part, names[i]) {
+			return false
+		}
+	}
+	return true
+}

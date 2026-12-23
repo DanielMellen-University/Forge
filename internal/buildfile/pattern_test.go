@@ -25,3 +25,21 @@ func TestMatchSegment(t *testing.T) {
 		}
 	}
 }
+
+func TestMatchInputSingleLevel(t *testing.T) {
+	for _, tc := range []struct {
+		input, file string
+		want        bool
+	}{
+		{"./src//*.go", "src/main.go", true},
+		{"src/*.go", "src/nested/main.go", false},
+		{"src/*.go", "src/main.txt", false},
+		{"s*/main.go", "src/main.go", true},
+		{"src/main.go", "./src/main.go", true},
+		{"src/main.go", "src/MAIN.go", false},
+	} {
+		if got := MatchInput(tc.input, tc.file); got != tc.want {
+			t.Errorf("MatchInput(%q, %q) = %t, want %t", tc.input, tc.file, got, tc.want)
+		}
+	}
+}
