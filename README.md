@@ -24,6 +24,7 @@ Commands:
   check      Check the build file for errors
   list       List the tasks in the build file
   order      Show the order tasks would run in
+  watch      Rebuild when inputs change
   help       Show this help
   version    Show the forge version
 ```
@@ -117,6 +118,30 @@ Forge records each task after it runs successfully in `.forge/state.json`, next 
 - a task it depends on ran in this build
 
 Files are compared by their contents, not by modification time. A task with no outputs is skipped while its inputs and commands are unchanged, and a task with no inputs is skipped while its outputs and commands are unchanged. If the state file is missing or damaged, every needed task runs once and a new state file is written. [DESIGN.md](DESIGN.md) lists the exact rules.
+
+
+## Watch mode
+
+Run the build once and keep checking its inputs until you press Ctrl+C:
+
+```sh
+forge watch
+forge watch app -f path/to/forge.build -j 2
+```
+
+Watch mode uses the same incremental build as `forge build`.
+It checks the selected task and its dependencies, including wildcard
+matches that appear or disappear. The build file is watched too, so you can
+edit a task or fix a configuration error without restarting. Forge reports
+build failures and tries again when an input or the build file changes.
+
+Forge scans every 250 ms and waits for a 200 ms quiet period before a
+rebuild. Multiple writes from a single save coalesce when they fall
+within that period. Use `--poll 1s` for larger trees or `--debounce 500ms`
+for slower generators. The quiet period starts when a change is observed.
+Declared outputs of the tasks being watched are not watched as sources;
+this avoids rebuilding in response to Forge's own generated files.
+
 
 ## Build files
 
