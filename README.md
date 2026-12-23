@@ -84,6 +84,12 @@ forge: hello done
 
 `forge order` prints the same order without running anything.
 
+Independent tasks run at the same time. `-j` (or `--jobs`) sets how many may run at once; the default is one per CPU, up to 8. `-j 1` runs tasks strictly in dependency order, and `-j 0` means automatic. When a task fails, no new task starts, tasks already running finish, and the build reports the first failure.
+
+```sh
+forge build -j 4
+```
+
 If the tasks needed for a build depend on each other in a cycle, nothing runs and the cycle is reported:
 
 ```
