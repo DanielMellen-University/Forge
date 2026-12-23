@@ -1,0 +1,26 @@
+# Two independent producers feed one report without explicit deps.
+default report
+setting edition = standard
+
+profile debug { setting edition = debug }
+profile release { setting edition = release }
+
+task red {
+    inputs = ["go.mod", "main.go", "collect.go", "join.go", "data/red/**/*.txt"]
+    outputs = ["{{out}}/red.txt"]
+    env FORGE_DEMO_EDITION = setting edition
+    command = ["go", "run", ".", "collect", "data/red", "{{out}}/red.txt"]
+}
+
+task blue {
+    inputs = ["go.mod", "main.go", "collect.go", "join.go", "data/blue/**/*.txt"]
+    outputs = ["{{out}}/blue.txt"]
+    env FORGE_DEMO_EDITION = setting edition
+    command = ["go", "run", ".", "collect", "data/blue", "{{out}}/blue.txt"]
+}
+
+task report {
+    inputs = ["go.mod", "main.go", "collect.go", "join.go", "{{out}}/red.txt", "{{out}}/blue.txt"]
+    outputs = ["{{out}}/report.txt"]
+    command = ["go", "run", ".", "join", "{{out}}/red.txt", "{{out}}/blue.txt", "{{out}}/report.txt"]
+}
