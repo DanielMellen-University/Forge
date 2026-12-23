@@ -127,3 +127,17 @@ func TestExpandDoesNotTrackOwnStateFile(t *testing.T) {
 		t.Error("graph matching sees a state file excluded by expansion")
 	}
 }
+
+func TestExpandSkipsSymlinksAndSpecialFiles(t *testing.T) {
+	files := fstest.MapFS{
+		"src/a.go":       {},
+		"src/link.go":    {Mode: fs.ModeSymlink, Data: []byte("a.go")},
+		"src/pipe.go":    {Mode: fs.ModeNamedPipe},
+		"src/linked-dir": {Mode: fs.ModeSymlink, Data: []byte("../outside")},
+		"outside/b.go":   {},
+	}
+	got := expand(t, files, "src/**/*.go")
+	if !slices.Equal(got, []string{"src/a.go"}) {
+		t.Errorf("got %v, want only regular source files", got)
+	}
+}
