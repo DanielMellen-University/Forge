@@ -24,6 +24,7 @@ Commands:
   check      Check the build file for errors
   list       List the tasks in the build file
   order      Show the order tasks would run in
+  graph      Draw task dependencies without running tasks
   cache      Show or clear the output cache
   watch      Rebuild when inputs change
   help       Show this help
@@ -103,6 +104,20 @@ forge.build: dependency cycle: app -> gen -> app
 ```
 
 If a command fails, the build stops and names the task and the command.
+
+### Draw the dependency graph
+
+`forge graph` shows all tasks, including isolated tasks. Give it a task name to show only that task and its prerequisites. Use `-f` to select another build file.
+
+```sh
+forge graph -f examples/hello/forge.build
+forge graph hello -f examples/hello/forge.build --format dot > dependencies.dot
+forge graph --format mermaid -f examples/hello/forge.build > dependencies.mmd
+```
+
+The default text view lists prerequisites below each task. In [Graphviz DOT](https://graphviz.org/doc/info/lang.html) and [Mermaid](https://mermaid.js.org/syntax/flowchart.html), arrows point from the prerequisite to the dependent. Solid arrows come from explicit `deps`; dashed arrows show relationships inferred from declared inputs and outputs. Names and edges are sorted consistently across platforms. A cycle in the chosen drawing produces the same diagnostic as `forge order`, with no partial graph on standard output.
+
+Drawing never runs commands or creates build state. It does not print matched file paths, command arguments, environment variables, or setting values. Forge writes source for the selected format and does not need Graphviz or Mermaid installed.
 
 ### Incremental builds
 
