@@ -219,3 +219,25 @@ func TestGraphTargetCanBeDrawnDespiteUnrelatedCycle(t *testing.T) {
 		}
 	}
 }
+
+func TestGraphUsesDeclaredOutputsForGlobsAndDoesNotDuplicateEdges(t *testing.T) {
+	dir := writeBuild(t, `task producer {
+    outputs = ["out/root.txt", "out/nested/leaf.txt"]
+}
+task explicit {
+    deps = [producer]
+    inputs = ["out/**/*.txt"]
+}
+task inferred {
+    inputs = ["out/**/*.txt", "out/nested/leaf.txt"]
+}
+`)
+	code, out, errb := run(t, dir, "graph")
+	if code != ExitOK || errb != "" || out !=
+		"explicit\n  depends on producer\ninferred\n  depends on producer (inferred)\nproducer\n  (no prerequisites)\n" {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, errb)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "out")); !os.IsNotExist(err) {
+		t.Fatalf("graph read required generated outputs: %v", err)
+	}
+}
