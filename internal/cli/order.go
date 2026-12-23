@@ -14,7 +14,8 @@ import (
 func runOrder(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("order", flag.ContinueOnError)
 	file := fileFlag(fs)
-	rest, done, code := parseFlagsAnywhere(fs, args, stderr)
+	profile := profileFlag(fs)
+	rest, done, code := parseFlagsAnywhere(fs, args, stderr, "profile")
 	if done {
 		return code
 	}
@@ -26,6 +27,10 @@ func runOrder(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return ExitError
+	}
+	f, code = profile.apply("order", f, stderr)
+	if code != ExitOK {
+		return code
 	}
 	g := graph.Build(f)
 	var order []string

@@ -17,9 +17,10 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	jobs := fs.Int("j", 0, "most tasks to run at once, 0 for automatic")
 	fs.IntVar(jobs, "jobs", 0, "most tasks to run at once, 0 for automatic")
 	settings := settingsFlag(fs)
+	profile := profileFlag(fs)
 	noCache := fs.Bool("no-cache", false, "do not read or write the output cache")
 	report := fs.String("report", "text", "build report format: text, json, or none")
-	rest, done, code := parseFlagsAnywhere(fs, args, stderr, "j", "jobs", "report")
+	rest, done, code := parseFlagsAnywhere(fs, args, stderr, "j", "jobs", "report", "profile")
 	if done {
 		return code
 	}
@@ -39,6 +40,10 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return ExitError
+	}
+	f, code = profile.apply("build", f, stderr)
+	if code != ExitOK {
+		return code
 	}
 	target, code := chooseTarget(f, rest, stderr)
 	if code != ExitOK {

@@ -22,6 +22,10 @@ type plan struct {
 }
 
 func readPlan(path, target string) (plan, error) {
+	return readProfilePlan(path, target, "")
+}
+
+func readProfilePlan(path, target, profile string) (plan, error) {
 	var p plan
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -32,6 +36,10 @@ func readPlan(path, target string) (plan, error) {
 		return p, fmt.Errorf("cannot read build file: %w", err)
 	}
 	f, err := buildfile.ParseValidated(path, src)
+	if err != nil {
+		return p, err
+	}
+	f, err = f.SelectProfile(profile)
 	if err != nil {
 		return p, err
 	}
@@ -62,7 +70,7 @@ func (p plan) paths() ([]string, error) {
 			generated[buildfile.CleanPath(output.Text)] = true
 		}
 	}
-	paths, err := buildfile.ExpandInputs(os.DirFS(p.dir), inputs)
+	paths, err := buildfile.ExpandProfileInputs(os.DirFS(p.dir), inputs, p.file.ProfileOutputRoot())
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +104,12 @@ type Project struct {
 // Observe only reads the configuration and reachable source inputs. The
 // caller can pass the parsed File directly to the regular build runner.
 func Observe(path, target string) (Project, error) {
-	p, err := readPlan(path, target)
+	return ObserveProfile(path, target, "")
+}
+
+// ObserveProfile reads only the selected build and its source inputs.
+func ObserveProfile(path, target, profile string) (Project, error) {
+	p, err := readProfilePlan(path, target, profile)
 	if err != nil {
 		return Project{}, err
 	}

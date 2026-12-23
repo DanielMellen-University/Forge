@@ -17,12 +17,13 @@ import (
 func runGraph(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("graph", flag.ContinueOnError)
 	file := fileFlag(fs)
+	profile := profileFlag(fs)
 	format := fs.String("format", "text", "output format: text, dot, or mermaid")
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: forge graph [-f buildfile] [--format text|dot|mermaid] [task]")
+		fmt.Fprintln(stderr, "Usage: forge graph [-f buildfile] [--profile name] [--format text|dot|mermaid] [task]")
 		fs.PrintDefaults()
 	}
-	rest, done, code := parseFlagsAnywhere(fs, args, stderr, "format")
+	rest, done, code := parseFlagsAnywhere(fs, args, stderr, "format", "profile")
 	if done {
 		return code
 	}
@@ -38,6 +39,10 @@ func runGraph(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		printGraphReadError(stderr, *file, err)
 		return ExitError
+	}
+	description, code = profile.apply("graph", description, stderr)
+	if code != ExitOK {
+		return code
 	}
 	g := graph.Build(description)
 	var drawing graph.Drawing

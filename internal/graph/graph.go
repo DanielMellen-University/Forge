@@ -52,7 +52,9 @@ func (g *Graph) addImplicitEdges() {
 			key := buildfile.CleanPath(in.Text)
 			if buildfile.IsInputPattern(key) {
 				for _, o := range declared {
-					if o.task != t.Name && !g.hasDep(t.Name, o.task) && buildfile.MatchInput(key, o.path) {
+					if o.task != t.Name && !g.hasDep(t.Name, o.task) &&
+						buildfile.ProfileInputAllows(key, o.path, g.file.ProfileOutputRoot()) &&
+						buildfile.MatchInput(key, o.path) {
 						g.deps[t.Name] = append(g.deps[t.Name], Edge{Dep: o.task, Input: o.path})
 					}
 				}

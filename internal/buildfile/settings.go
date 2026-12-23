@@ -1,25 +1,33 @@
 package buildfile
 
 func (p *parser) parseSetting(f *File) error {
-	if err := p.advance(); err != nil {
-		return err
-	}
-	name, err := p.parseName("setting")
-	if err != nil {
-		return err
-	}
-	if err := p.expectSettingEquals(); err != nil {
-		return err
-	}
-	value, err := p.parseValue()
+	setting, err := p.parseSettingAssignment()
 	if err != nil {
 		return err
 	}
 	if err := p.endSettingStatement(); err != nil {
 		return err
 	}
-	f.Settings = append(f.Settings, Setting{Name: name, Value: value})
+	f.Settings = append(f.Settings, setting)
 	return nil
+}
+
+func (p *parser) parseSettingAssignment() (Setting, error) {
+	if err := p.advance(); err != nil {
+		return Setting{}, err
+	}
+	name, err := p.parseName("setting")
+	if err != nil {
+		return Setting{}, err
+	}
+	if err := p.expectSettingEquals(); err != nil {
+		return Setting{}, err
+	}
+	value, err := p.parseValue()
+	if err != nil {
+		return Setting{}, err
+	}
+	return Setting{Name: name, Value: value}, nil
 }
 
 func (p *parser) parseName(kind string) (Value, error) {

@@ -12,15 +12,33 @@ import (
 // ExpandInputs resolves inputs to unique, sorted, slash-separated paths.
 // Literal inputs remain in the set, even when they do not exist.
 func ExpandInputs(fsys fs.FS, inputs []Value) ([]string, error) {
+	return ExpandProfileInputs(fsys, inputs, "")
+}
+
+// ExpandProfileInputs does not pick up generated files in broad globs
+// unless the input is explicitly rooted in the selected artifact tree.
+func ExpandProfileInputs(fsys fs.FS, inputs []Value, outputRoot string) ([]string, error) {
 	seen := make(map[string]bool, len(inputs))
 	dirs := map[string][]fs.DirEntry{}
 	for _, input := range inputs {
 		cleaned := CleanPath(input.Text)
+		if outputRoot != "" && isProfileOutputPath(cleaned) && !inOutputRoot(cleaned, outputRoot) {
+			return nil, errorf(input.Pos, "input is outside the selected profile artifact tree")
+		}
+		if outputRoot != "" {
+			if profilePathHasDevice(cleaned) {
+				return nil, errorf(input.Pos, "input path names a reserved Windows device")
+			}
+			if !portableProfilePath(cleaned, true) {
+				return nil, errorf(input.Pos, "input path is not portable in a profile-aware build")
+			}
+		}
 		if !IsInputPattern(cleaned) {
 			seen[cleaned] = true
 			continue
 		}
-		walk := expansion{fsys: fsys, parts: strings.Split(cleaned, "/"), matches: seen, dirs: dirs, visited: map[visit]bool{}}
+		walk := expansion{fsys: fsys, parts: strings.Split(cleaned, "/"), matches: seen, dirs: dirs, visited: map[visit]bool{},
+			skipProfileOutputs: outputRoot != "" && !inOutputRoot(cleaned, outputRoot)}
 		if err := walk.expand(".", 0); err != nil {
 			return nil, errorf(input.Pos, "cannot expand input pattern %q: %v", input.Text, err)
 		}
@@ -30,6 +48,16 @@ func ExpandInputs(fsys fs.FS, inputs []Value) ([]string, error) {
 		paths = append(paths, file)
 	}
 	slices.Sort(paths)
+	if outputRoot != "" {
+		for _, file := range paths {
+			if profilePathHasDevice(file) {
+				return nil, fmt.Errorf("profile input matched a reserved Windows device name")
+			}
+			if !portableProfilePath(file, false) {
+				return nil, fmt.Errorf("profile input matched a nonportable filesystem name")
+			}
+		}
+	}
 	return paths, nil
 }
 
@@ -39,11 +67,12 @@ type visit struct {
 }
 
 type expansion struct {
-	fsys    fs.FS
-	parts   []string
-	matches map[string]bool
-	dirs    map[string][]fs.DirEntry
-	visited map[visit]bool
+	fsys               fs.FS
+	parts              []string
+	matches            map[string]bool
+	dirs               map[string][]fs.DirEntry
+	visited            map[visit]bool
+	skipProfileOutputs bool
 }
 
 // expand walks only directories that match the next segment,
@@ -72,7 +101,8 @@ func (e *expansion) expand(dir string, index int) error {
 		e.dirs[dir] = entries
 	}
 	for _, entry := range entries {
-		if dir == "." && isForgeStateRoot(entry.Name()) {
+		if dir == "." && (isForgeStateRoot(entry.Name()) ||
+			e.skipProfileOutputs && isProfileOutputComponent(entry.Name())) {
 			continue
 		}
 		if part != "**" && !matchSegment(part, entry.Name()) {

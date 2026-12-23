@@ -4,6 +4,8 @@ package buildfile
 // in file order. An empty result means the file is valid.
 func Validate(f *File) []*Error {
 	errs := validateSettings(f)
+	errs = append(errs, validateProfiles(f)...)
+	errs = append(errs, validateProfilePaths(f)...)
 	seen := map[string]Pos{}
 	for _, t := range f.Tasks {
 		if first, dup := seen[t.Name]; dup {

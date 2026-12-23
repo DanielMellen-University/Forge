@@ -2,10 +2,21 @@ package buildfile
 
 // File is a parsed build file.
 type File struct {
-	Path     string
-	Default  *Value // nil when the file sets no default task
-	Tasks    []*Task
+	Path              string
+	Default           *Value // nil when the file sets no default task
+	Tasks             []*Task
+	Settings          []Setting
+	Profiles          []Profile
+	profileName       string
+	profileOutputRoot string
+}
+
+// Profile is a named build-file configuration with an optional root task.
+type Profile struct {
+	Name     Value
+	Default  *Value
 	Settings []Setting
+	Env      []EnvBinding
 }
 
 // Setting is a project-level value declared with setting NAME = VALUE.
