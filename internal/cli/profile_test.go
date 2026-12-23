@@ -57,3 +57,64 @@ func TestWatchRejectsUnknownProfileBeforeWatching(t *testing.T) {
 		t.Fatalf("watch: code %d stdout %q stderr %q", code, out, stderr)
 	}
 }
+
+func TestBuildProfilesKeepOutputsStateAndCacheIndependent(t *testing.T) {
+	dir := writeBuild(t, `default app
+setting mode = synthetic-baseline
+profile debug {
+    setting mode = synthetic-debug-setting
+    env COLOR = synthetic-blue
+}
+profile release {
+    setting mode = synthetic-release-setting
+    env COLOR = synthetic-gold
+}
+task app {
+    outputs = ["{{out}}/mode.txt", "{{out}}/color.txt"]
+    env MODE = setting mode
+    env COLOR = synthetic-neutral
+    command = [`+helper("touch", "{{out}}/mode.txt")+`]
+    command = [`+helper("envwrite", "MODE", "{{out}}/mode.txt")+`]
+    command = [`+helper("envwrite", "COLOR", "{{out}}/color.txt")+`]
+}
+`)
+	debugArgs := []string{"build", "app", "--profile", "debug", "--set=mode=synthetic-cli-wins"}
+	releaseArgs := []string{"build", "--profile=release"}
+	assertRun := func(args []string, status string) {
+		t.Helper()
+		code, out, stderr := run(t, dir, args...)
+		if code != ExitOK || !strings.Contains(stderr, status) || strings.Contains(out+stderr, "synthetic-") {
+			t.Fatalf("%v: code=%d stdout=%q stderr=%q, want %q without values", args, code, out, stderr, status)
+		}
+	}
+	assertValue := func(profile, file, want string) {
+		t.Helper()
+		got, err := os.ReadFile(filepath.Join(dir, "forge-out", profile, file))
+		if err != nil || string(got) != want {
+			t.Fatalf("%s/%s: got %q, %v, want %q", profile, file, got, err, want)
+		}
+	}
+	assertRun(debugArgs, "running app")
+	assertRun(releaseArgs, "running app")
+	assertValue("debug", "mode.txt", "synthetic-cli-wins")
+	assertValue("debug", "color.txt", "synthetic-blue")
+	assertValue("release", "mode.txt", "synthetic-release-setting")
+	assertValue("release", "color.txt", "synthetic-gold")
+	assertRun(debugArgs, "up to date")
+	if err := os.Remove(filepath.Join(dir, "forge-out", "debug", "mode.txt")); err != nil {
+		t.Fatal(err)
+	}
+	assertRun(debugArgs, "restored from cache")
+	assertValue("debug", "mode.txt", "synthetic-cli-wins")
+	assertValue("release", "mode.txt", "synthetic-release-setting")
+	assertRun([]string{"build"}, "running app")
+	assertValue("default", "mode.txt", "synthetic-baseline")
+	assertValue("default", "color.txt", "synthetic-neutral")
+	assertRun(releaseArgs, "up to date")
+	for _, path := range []string{"state.json", "profiles/debug/state.json", "profiles/release/state.json"} {
+		saved, err := os.ReadFile(filepath.Join(dir, ".forge", filepath.FromSlash(path)))
+		if err != nil || strings.Contains(string(saved), "synthetic-") {
+			t.Fatalf("%s missing or exposed cleartext settings: %v", path, err)
+		}
+	}
+}
