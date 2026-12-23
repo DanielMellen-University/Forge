@@ -119,6 +119,47 @@ The default text view lists prerequisites below each task. In [Graphviz DOT](htt
 
 Drawing never runs commands or creates build state. It does not print matched file paths, command arguments, environment variables, or setting values. Forge writes source for the selected format and does not need Graphviz or Mermaid installed.
 
+### Build profiles
+
+Define a profile with an optional default task, project settings, and ordinary child-process environment bindings. Profile names use lowercase ASCII letters, digits, and hyphens, start with a letter, and cannot be `default` or a reserved device name.
+
+```text
+default app
+setting flags = ""
+
+profile debug {
+    default app
+    setting flags = "-gcflags=all=-N"
+}
+
+profile release {
+    default app
+    setting flags = "-trimpath"
+    env BUILD_EDITION = release
+}
+
+task app {
+    inputs = ["src/**/*.go"]
+    outputs = ["{{out}}/app"]
+    env GOFLAGS = setting flags
+    command = ["go", "build", "-o", "{{out}}/app", "./src"]
+}
+```
+
+```sh
+forge build --profile debug
+forge build --profile release
+forge order --profile release
+forge graph --profile release --format dot
+forge watch --profile debug
+```
+
+The profile default chooses the root task and therefore its commands and dependencies; a positional task name overrides it. A profile setting overrides the build-file setting, and `--set NAME=VALUE` wins over both. Profile environment assignments replace matching task assignments; other task environment values are preserved.
+
+In profile-aware build files, `{{out}}` expands literally in declared inputs, outputs, and individual command arguments. It becomes `forge-out/<profile>`, or `forge-out/default` when no profile is selected. A named profile's reachable tasks must declare their outputs under `{{out}}/`. Put generated-file inputs under that same token; broad inputs such as `**/*.go` are not allowed to pull in files from other profile artifact trees. An ordinary build may still use literal outputs outside this reserved root.
+
+Named profiles keep separate incremental state and cache keys. Artifacts and cache restores use the selected output tree so debug and release results can coexist. Declared output paths with filesystem link aliases are rejected on supported platforms. Forge does not sandbox commands; trusted tasks must create parent directories as needed and honor their declared output paths, including for any side effects.
+
 ### Incremental builds
 
 After a successful build, running `forge build` again skips tasks that are up to date:
