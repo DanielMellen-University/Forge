@@ -1,0 +1,36 @@
+package cli
+
+import (
+	"bytes"
+	"io"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestParseWatchAcceptsTaskAndFlagsAnywhere(t *testing.T) {
+	args := []string{"app", "-f", "dev.build", "--poll", "1s", "--debounce=400ms", "-j", "1"}
+	opts, done, code := parseWatch(args, io.Discard)
+	want := watchOptions{file: "dev.build", target: "app", jobs: 1, poll: time.Second, quiet: 400 * time.Millisecond}
+	if done || code != ExitOK || opts != want {
+		t.Fatalf("options %+v, done=%v, code=%d; want %+v", opts, done, code, want)
+	}
+}
+
+func TestParseWatchRejectsInvalidArguments(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--poll", "0s"}, "must be positive"},
+		{[]string{"--debounce", "-1ms"}, "must be 0 or more"},
+		{[]string{"-j", "-1"}, "must be 0 or more"},
+		{[]string{"one", "two"}, "expected at most one task"},
+	} {
+		var log bytes.Buffer
+		_, done, code := parseWatch(tc.args, &log)
+		if !done || code != ExitUsage || !strings.Contains(log.String(), tc.want) {
+			t.Errorf("%v: code=%d, output=%q", tc.args, code, log.String())
+		}
+	}
+}
