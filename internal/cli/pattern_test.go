@@ -50,3 +50,19 @@ func TestRecursiveGlobRebuildsOnAddedAndRemovedFiles(t *testing.T) {
 	wantPatternBuild(t, dir, true)
 	wantPatternBuild(t, dir, false)
 }
+
+func TestEmptyGlobAndIrrelevantFilesDoNotCauseSpuriousBuilds(t *testing.T) {
+	dir := patternProject(t, "src/*.go")
+	wantPatternBuild(t, dir, true)
+	wantPatternBuild(t, dir, false)
+	writeFile(t, dir, "src/deep/ignored.go", "outside wildcard depth")
+	writeFile(t, dir, "src/ignored.txt", "outside wildcard suffix")
+	wantPatternBuild(t, dir, false)
+	writeFile(t, dir, "src/match.go", "new selection")
+	wantPatternBuild(t, dir, true)
+	if err := os.Remove(filepath.Join(dir, "src", "match.go")); err != nil {
+		t.Fatal(err)
+	}
+	wantPatternBuild(t, dir, true)
+	wantPatternBuild(t, dir, false)
+}
