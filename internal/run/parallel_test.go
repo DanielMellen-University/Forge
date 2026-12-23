@@ -130,3 +130,18 @@ func TestSyncWriterSerializes(t *testing.T) {
 		t.Fatalf("wrote %d whole lines, want 1000", got)
 	}
 }
+
+func TestDependentWaitsForAllDependencies(t *testing.T) {
+	src := "default app\n" +
+		"task app {\n  deps = [left, right]\n  inputs = [\"left.txt\", \"right.txt\"]\n  outputs = [\"app.txt\"]\n  command = [" + helper("copy", "left.txt", "app.txt") + "]\n}\n" +
+		"task left {\n  outputs = [\"left.txt\"]\n  command = [" + helper("sleep", "100") + "]\n  command = [" + helper("touch", "left.txt") + "]\n}\n" +
+		"task right {\n  outputs = [\"right.txt\"]\n  command = [" + helper("touch", "right.txt") + "]\n}\n"
+	p := newProject(t, src)
+	ran, _, err := p.buildJobs("app", 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(ran, ",") != "left,right,app" {
+		t.Fatalf("ran %v", ran)
+	}
+}
