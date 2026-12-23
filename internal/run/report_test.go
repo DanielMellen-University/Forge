@@ -96,3 +96,24 @@ func TestReportListsSkippedTasks(t *testing.T) {
 		}
 	}
 }
+
+func TestReportListsRestoredTasks(t *testing.T) {
+	p := cacheProject(t)
+	if _, err := buildReport(t, p, "app"); err != nil {
+		t.Fatal(err)
+	}
+	p.remove("bin/app")
+	p.remove("gen.txt")
+	rep, err := buildReport(t, p, "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantEntry(t, rep, "gen", StatusRestored, "output missing: gen.txt")
+	wantEntry(t, rep, "app", StatusRestored, "output missing: bin/app")
+	if rep.Summary.Restored != 2 || rep.Summary.Ran != 0 {
+		t.Fatalf("summary %+v", rep.Summary)
+	}
+	if text := rep.Text(); !strings.Contains(text, "gen: restored from cache (output missing: gen.txt)") {
+		t.Fatalf("text report:\n%s", text)
+	}
+}
