@@ -1,7 +1,10 @@
 // Package watch decides when stable changes should start another build.
 package watch
 
-import "maps"
+import (
+	"maps"
+	"time"
+)
 
 // Snapshot identifies a build file and the content of its watched inputs.
 type Snapshot struct {
@@ -13,15 +16,27 @@ func (s Snapshot) equal(other Snapshot) bool {
 	return s.BuildFile == other.BuildFile && maps.Equal(s.Inputs, other.Inputs)
 }
 
-// gate tracks the last snapshot sent to the build runner.
+// gate tracks the last snapshot sent to the build runner and any candidate.
 type gate struct {
-	last *Snapshot
+	last    *Snapshot
+	pending *Snapshot
+	since   time.Time
+	quiet   time.Duration
 }
 
-func (g *gate) accept(s Snapshot) bool {
-	if g.last != nil && g.last.equal(s) {
-		return false
+func (g *gate) accept(now time.Time, s Snapshot) bool {
+	if g.last != nil {
+		if g.last.equal(s) {
+			return false
+		}
+		if g.pending == nil {
+			g.pending = &s
+			g.since = now
+		}
+		if now.Sub(g.since) < g.quiet {
+			return false
+		}
 	}
-	g.last = &s
+	g.last, g.pending = &s, nil
 	return true
 }
