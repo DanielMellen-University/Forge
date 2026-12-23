@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -91,4 +93,27 @@ func TestGraphOutputFormats(t *testing.T) {
 	if code != ExitUsage || out != "" || !strings.Contains(errb, "--format must be text, dot, or mermaid") {
 		t.Fatalf("invalid format = code %d stdout=%q stderr=%q", code, out, errb)
 	}
+}
+
+type graphShortWriter struct{}
+
+func (graphShortWriter) Write([]byte) (int, error) {
+	return 0, nil
+}
+
+func TestGraphOutputWriteFailuresAreNotSuccess(t *testing.T) {
+	path := filepath.Join(writeBuild(t, drawingSample), "forge.build")
+	for _, out := range []io.Writer{graphShortWriter{}, failedGraphWriter{}} {
+		var errb bytes.Buffer
+		code := Run([]string{"graph", "-f", path}, out, &errb)
+		if code != ExitError || !strings.Contains(errb.String(), "cannot write output") {
+			t.Fatalf("code=%d stderr=%q", code, errb.String())
+		}
+	}
+}
+
+type failedGraphWriter struct{}
+
+func (failedGraphWriter) Write([]byte) (int, error) {
+	return 0, io.ErrClosedPipe
 }

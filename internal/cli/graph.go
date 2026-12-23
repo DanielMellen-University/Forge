@@ -55,13 +55,22 @@ func runGraph(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "%s: %v\n", graphPath(*file), err)
 		return ExitError
 	}
+	var output string
 	switch *format {
 	case "dot":
-		fmt.Fprint(stdout, drawing.DOT())
+		output = drawing.DOT()
 	case "mermaid":
-		fmt.Fprint(stdout, drawing.Mermaid())
+		output = drawing.Mermaid()
 	default:
-		fmt.Fprint(stdout, drawing.Text())
+		output = drawing.Text()
+	}
+	n, err := io.WriteString(stdout, output)
+	if err == nil && n != len(output) {
+		err = io.ErrShortWrite
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "forge graph: cannot write output: %v\n", err)
+		return ExitError
 	}
 	return ExitOK
 }
