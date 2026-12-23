@@ -50,6 +50,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	}
 	r := &runner.Runner{Dir: dir, Stdout: stdout, Stderr: stderr, Jobs: *jobs, NoCache: *noCache}
 	if _, err := r.Build(f, target); err != nil {
+		printReport(*report, r.LastReport(), stdout, stderr)
 		var c *graph.CycleError
 		if errors.As(err, &c) {
 			fmt.Fprintf(stderr, "%s: %v\n", *file, err)
@@ -58,6 +59,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		}
 		return ExitError
 	}
+	printReport(*report, r.LastReport(), stdout, stderr)
 	fmt.Fprintf(stderr, "forge: %s done\n", target)
 	return ExitOK
 }
@@ -77,4 +79,16 @@ func chooseTarget(f *buildfile.File, args []string, stderr io.Writer) (string, i
 	}
 	fmt.Fprintln(stderr, "forge build: no task given and the build file sets no default")
 	return "", ExitUsage
+}
+
+// printReport prints the build report in the chosen format. Text
+// goes to standard error with the other progress lines, so standard
+// output stays reserved for command output.
+func printReport(format string, rep *runner.Report, stdout, stderr io.Writer) {
+	if rep == nil {
+		return
+	}
+	if format == "text" {
+		fmt.Fprint(stderr, rep.Text())
+	}
 }
