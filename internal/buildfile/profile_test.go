@@ -110,3 +110,39 @@ profile release { default release-task }
 		t.Fatalf("unknown profile error = %v", err)
 	}
 }
+
+func TestSelectProfileOverlaysSettingsAndEnvBelowCLI(t *testing.T) {
+	file, err := ParseValidated("p.build", []byte(`setting mode = common
+task app {
+    env MODE = setting mode
+    env CHECK = original
+}
+profile release {
+    setting mode = optimized
+    env check = selected
+    env EXTRA = added
+}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, err := file.SelectProfile("release")
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings, err := ResolveSettings(selected, nil)
+	if err != nil || settings["mode"] != "optimized" {
+		t.Fatalf("profile settings = %v, %v", settings, err)
+	}
+	settings, err = ResolveSettings(selected, map[string]string{"mode": "CLI"})
+	if err != nil || settings["mode"] != "CLI" {
+		t.Fatalf("CLI settings = %v, %v", settings, err)
+	}
+	env, err := ResolveEnvironment(selected.Task("app"), settings)
+	if err != nil || strings.Join(env, ",") != "CHECK=selected,EXTRA=added,MODE=CLI" {
+		t.Fatalf("environment = %v, %v", env, err)
+	}
+	if file.Settings[0].Value.Text != "common" || file.Task("app").Env[1].Value.Text != "original" {
+		t.Fatal("selection changed base environment or settings")
+	}
+}
