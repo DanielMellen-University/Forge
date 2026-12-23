@@ -14,16 +14,18 @@ import (
 )
 
 type watchOptions struct {
-	file   string
-	target string
-	jobs   int
-	poll   time.Duration
-	quiet  time.Duration
+	file     string
+	target   string
+	jobs     int
+	poll     time.Duration
+	quiet    time.Duration
+	settings settingOverrides
 }
 
 func parseWatch(args []string, stderr io.Writer) (watchOptions, bool, int) {
 	fs := flag.NewFlagSet("watch", flag.ContinueOnError)
 	file := fileFlag(fs)
+	settings := settingsFlag(fs)
 	jobs := fs.Int("j", 0, "most tasks to run at once, 0 for automatic")
 	fs.IntVar(jobs, "jobs", 0, "most tasks to run at once, 0 for automatic")
 	poll := fs.Duration("poll", 250*time.Millisecond, "time between input scans")
@@ -42,7 +44,7 @@ func parseWatch(args []string, stderr io.Writer) (watchOptions, bool, int) {
 	case len(rest) > 1:
 		fmt.Fprintf(stderr, "forge watch: expected at most one task, got %d\n", len(rest))
 	default:
-		opts := watchOptions{file: *file, jobs: *jobs, poll: *poll, quiet: *quiet}
+		opts := watchOptions{file: *file, jobs: *jobs, poll: *poll, quiet: *quiet, settings: *settings}
 		if len(rest) == 1 {
 			opts.target = rest[0]
 		}
@@ -67,7 +69,7 @@ func newWatchSession(opts watchOptions, stdout, stderr io.Writer) *watch.Session
 	return watch.New(opts.quiet, func() (watch.Project, error) {
 		return watch.Observe(opts.file, opts.target)
 	}, func(p watch.Project) error {
-		r := runner.Runner{Dir: p.Dir, Stdout: stdout, Stderr: stderr, Jobs: opts.jobs}
+		r := runner.Runner{Dir: p.Dir, Stdout: stdout, Stderr: stderr, Jobs: opts.jobs, Settings: opts.settings}
 		if _, err := r.Build(p.File, p.Target); err != nil {
 			return err
 		}
