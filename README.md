@@ -2,7 +2,7 @@
 
 Forge is a small build system written in Go. A project describes its build in a `forge.build` file as a list of tasks, each with inputs, outputs, and commands.
 
-Forge is early in development. It can check and list build files, and build tasks in parallel in dependency order, skipping tasks that are already up to date.
+Forge is early in development. It can check and list build files, and build tasks in parallel in dependency order, skipping tasks that are already up to date and restoring deleted outputs from a content cache.
 
 ## Install
 
