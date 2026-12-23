@@ -79,3 +79,21 @@ func TestBuildGlobsRelativeToSelectedBuildFile(t *testing.T) {
 	writeFile(t, project, "src/nested/match.go", "in project")
 	wantPatternBuild(t, dir, true, "-f", file)
 }
+
+func TestBuildGlobsIncludeNewlyGeneratedInputs(t *testing.T) {
+	src := "default app\n" +
+		"task app {\n inputs = [\"gen/**/*.txt\"]\n outputs = [\"out.txt\"]\n command = [" + helper("copy", "gen/nested/source.txt", "out.txt") + "]\n}\n" +
+		"task gen {\n inputs = [\"source.txt\"]\n outputs = [\"gen/nested/source.txt\"]\n command = [" + helper("copy", "source.txt", "gen/nested/source.txt") + "]\n}\n"
+	dir := writeBuild(t, src)
+	writeFile(t, dir, "source.txt", "generated")
+	code, _, output := run(t, dir, "build", "-j", "2")
+	gen, app := strings.Index(output, "forge: running gen"), strings.Index(output, "forge: running app")
+	if code != ExitOK || gen < 0 || app <= gen {
+		t.Fatalf("consumer ran before its producer: exit %d, stderr %q", code, output)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "out.txt"))
+	if err != nil || string(data) != "generated" {
+		t.Fatalf("output %q, err %v", data, err)
+	}
+	wantPatternBuild(t, dir, false)
+}
