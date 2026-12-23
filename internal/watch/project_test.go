@@ -55,3 +55,17 @@ func TestPathsFollowsTargetDependenciesAndExpandsGlobs(t *testing.T) {
 		t.Fatalf("paths: %v, %v", got, err)
 	}
 }
+
+func TestPathsIgnoreReachableGeneratedOutputs(t *testing.T) {
+	dir := t.TempDir()
+	path := write(t, dir, "forge.build", "default a\ntask a { inputs = [\"gen/*.txt\"] }\ntask b {\n inputs = [\"template.txt\"]\n outputs = [\"./gen//produced.txt\"]\n}\n")
+	write(t, dir, "gen/produced.txt", "generated")
+	write(t, dir, "gen/source.txt", "hand edited")
+	p, err := readPlan(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := p.paths(); err != nil || !slices.Equal(got, []string{"gen/source.txt", "template.txt"}) {
+		t.Fatalf("paths: %v, %v", got, err)
+	}
+}

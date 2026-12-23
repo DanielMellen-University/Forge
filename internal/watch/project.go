@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/DanielMellen-University/Forge/internal/buildfile"
 	"github.com/DanielMellen-University/Forge/internal/graph"
@@ -50,8 +51,19 @@ func readPlan(path, target string) (plan, error) {
 // paths expands the inputs of just the tasks needed for the selected target.
 func (p plan) paths() ([]string, error) {
 	var inputs []buildfile.Value
+	generated := map[string]bool{}
 	for _, name := range p.order {
-		inputs = append(inputs, p.file.Task(name).Inputs...)
+		t := p.file.Task(name)
+		inputs = append(inputs, t.Inputs...)
+		for _, output := range t.Outputs {
+			generated[buildfile.CleanPath(output.Text)] = true
+		}
 	}
-	return buildfile.ExpandInputs(os.DirFS(p.dir), inputs)
+	paths, err := buildfile.ExpandInputs(os.DirFS(p.dir), inputs)
+	if err != nil {
+		return nil, err
+	}
+	// The runner already orders producers before consumers. Watching
+	// their declared outputs would feed our own writes back into watch.
+	return slices.DeleteFunc(paths, func(path string) bool { return generated[path] }), nil
 }
