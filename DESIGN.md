@@ -184,3 +184,11 @@ One coordinator goroutine owns the ready queue, the set of tasks that ran, and t
 Progress lines and command output go through one locked writer, so a line from one task never interleaves with output from another inside a single write.
 
 When a task fails, no new task starts. Tasks already running are allowed to finish and are recorded if they succeed; their dependents and everything not yet started do not run. The build returns the first failure, and the list of tasks that ran is reported in dependency order, not finish order.
+
+## Output cache
+
+After a task runs successfully, forge copies its declared outputs into `.forge/cache/<key>/`, with a `manifest.json` naming each output, its content hash, and its permission bits. The key is a SHA-256 over the task name, the command hash, every input path and content hash, the declared output paths, and any extra settings the caller adds, such as environment or profile in later items. Entries are written to a temporary folder and renamed into place, so a reader never sees a half written entry, and two tasks storing the same key keep the first entry.
+
+On a build, a task that is not up to date first tries the cache. A hit restores each output through a temporary file in its own folder, records the task in the state file, and counts as up to date for dependents, so deleting an output and rebuilding does not rerun the tasks downstream of it. A miss, including a damaged entry or stored contents that no longer match their hash, runs the task as usual. A task whose outputs are already on disk backfills a missing cache entry while it is skipped, so clearing the cache does not force a rerun to refill it.
+
+Tasks with no outputs are never cached, and a task that does not create a declared output stores nothing. The cache assumes declared outputs capture everything a task produces. `--no-cache` turns both reading and writing off for one build. `forge cache` reports the entry count and size, and `forge cache clear` removes every entry.
