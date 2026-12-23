@@ -15,6 +15,12 @@ func Read(path string) (*File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot read build file: %w", err)
 	}
+	return ParseValidated(path, src)
+}
+
+// ParseValidated parses and validates an already read build file, keeping
+// diagnostics in file order as Read does.
+func ParseValidated(path string, src []byte) (*File, error) {
 	f, err := Parse(path, src)
 	if err != nil {
 		return nil, err
