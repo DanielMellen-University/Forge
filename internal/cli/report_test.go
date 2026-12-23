@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -77,5 +78,55 @@ func TestBuildPrintsReportOnFailure(t *testing.T) {
 		if !strings.Contains(errb, want) {
 			t.Fatalf("stderr missing %q:\n%s", want, errb)
 		}
+	}
+}
+
+func TestBuildPrintsJSONReport(t *testing.T) {
+	dir := incrementalProject(t)
+	code, out, errb := run(t, dir, "build", "--report=json")
+	if code != ExitOK {
+		t.Fatalf("code %d, stderr %q", code, errb)
+	}
+	if strings.Contains(errb, "build report") {
+		t.Fatalf("JSON report also printed as text:\n%s", errb)
+	}
+	var rep struct {
+		Target string `json:"target"`
+		Tasks  []struct {
+			Task   string `json:"task"`
+			Status string `json:"status"`
+			Reason string `json:"reason"`
+		} `json:"tasks"`
+		Summary struct {
+			Ran int `json:"ran"`
+		} `json:"summary"`
+	}
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatalf("stdout is not the JSON report: %v\n%s", err, out)
+	}
+	if rep.Target != "app" || len(rep.Tasks) != 2 || rep.Tasks[0].Task != "gen" ||
+		rep.Tasks[0].Status != "ran" || rep.Tasks[0].Reason == "" || rep.Summary.Ran != 2 {
+		t.Fatalf("report %+v", rep)
+	}
+	// A failed build still emits JSON, with the exit status.
+	src := "default bad\ntask bad {\n  command = [" + helper("fail") + "]\n}\n"
+	code, out, _ = run(t, writeBuild(t, src), "build", "--report=json")
+	if code != ExitError {
+		t.Fatalf("code %d, out %q", code, out)
+	}
+	var failed struct {
+		Tasks []struct {
+			Status     string   `json:"status"`
+			Command    []string `json:"command"`
+			ExitStatus *int     `json:"exitStatus"`
+		} `json:"tasks"`
+	}
+	if err := json.Unmarshal([]byte(out), &failed); err != nil {
+		t.Fatalf("stdout is not the JSON report: %v\n%s", err, out)
+	}
+	if len(failed.Tasks) != 1 || failed.Tasks[0].Status != "failed" ||
+		failed.Tasks[0].ExitStatus == nil || *failed.Tasks[0].ExitStatus != 3 ||
+		len(failed.Tasks[0].Command) != 2 {
+		t.Fatalf("report %+v", failed)
 	}
 }
