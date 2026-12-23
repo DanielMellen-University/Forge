@@ -1,0 +1,28 @@
+package buildfile
+
+import (
+	"slices"
+	"testing"
+	"testing/fstest"
+)
+
+func expand(t *testing.T, files fstest.MapFS, inputs ...string) []string {
+	t.Helper()
+	values := make([]Value, len(inputs))
+	for i, text := range inputs {
+		values[i] = Value{Text: text, Pos: Pos{File: "forge.build", Line: i + 1, Col: 1}}
+	}
+	got, err := ExpandInputs(files, values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestExpandLiteralInputs(t *testing.T) {
+	got := expand(t, fstest.MapFS{}, "./src/z.go", "src//a.go", "src/z.go", "missing.txt")
+	want := []string{"missing.txt", "src/a.go", "src/z.go"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
