@@ -110,7 +110,7 @@ func parse(file, src string) (*File, error) {
 			return f, nil
 		}
 		if p.cur.kind != tokIdent {
-			return nil, errorf(p.cur.pos, "expected 'task' or 'default', found %s", describe(p.cur))
+			return nil, errorf(p.cur.pos, "expected 'task', 'default', or 'setting', found %s", describe(p.cur))
 		}
 		var err error
 		switch p.cur.text {
@@ -118,8 +118,10 @@ func parse(file, src string) (*File, error) {
 			err = p.parseTask(f)
 		case "default":
 			err = p.parseDefault(f)
+		case "setting":
+			err = p.parseSetting(f)
 		default:
-			err = errorf(p.cur.pos, "unknown statement %q, expected 'task' or 'default'", p.cur.text)
+			err = errorf(p.cur.pos, "unknown statement %q, expected 'task', 'default', or 'setting'", p.cur.text)
 		}
 		if err != nil {
 			return nil, err
