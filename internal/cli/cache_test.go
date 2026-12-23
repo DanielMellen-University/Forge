@@ -54,3 +54,13 @@ func TestBuildRestoresFromCache(t *testing.T) {
 		t.Fatalf("bin/app %q, err %v", data, err)
 	}
 }
+
+func TestBuildNoCacheFlag(t *testing.T) {
+	dir := cacheSample(t)
+	run(t, dir, "build")
+	os.Remove(filepath.Join(dir, "bin", "app"))
+	code, _, errb := run(t, dir, "build", "--no-cache")
+	if code != ExitOK || !strings.Contains(errb, "forge: running app") {
+		t.Fatalf("code %d, stderr %q", code, errb)
+	}
+}
