@@ -48,3 +48,12 @@ task ship { inputs = ["{{out}}/item.txt"] }
 		t.Fatalf("inspection modified project: %v, %v", files, err)
 	}
 }
+
+func TestWatchRejectsUnknownProfileBeforeWatching(t *testing.T) {
+	dir := writeBuild(t, "profile debug {}\ntask app {}\n")
+	code, out, stderr := run(t, dir, "watch", "app", "--profile=missing")
+	if code != ExitUsage || out != "" || !strings.Contains(stderr, "unknown profile") ||
+		strings.Contains(stderr, "watching") {
+		t.Fatalf("watch: code %d stdout %q stderr %q", code, out, stderr)
+	}
+}
