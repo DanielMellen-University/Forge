@@ -38,3 +38,19 @@ func TestCacheCommand(t *testing.T) {
 		t.Fatalf("code %d, out %q", code, out)
 	}
 }
+
+func TestBuildRestoresFromCache(t *testing.T) {
+	dir := cacheSample(t)
+	run(t, dir, "build")
+	if err := os.Remove(filepath.Join(dir, "bin", "app")); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errb := run(t, dir, "build")
+	if code != ExitOK || !strings.Contains(errb, "forge: app restored from cache") {
+		t.Fatalf("code %d, stderr %q", code, errb)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "bin", "app"))
+	if err != nil || string(data) != "1" {
+		t.Fatalf("bin/app %q, err %v", data, err)
+	}
+}
