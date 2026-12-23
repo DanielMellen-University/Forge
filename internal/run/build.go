@@ -200,9 +200,12 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 	}
 	report := &Report{Target: target, Tasks: []TaskReport{}}
 	for _, name := range order {
-		if e, ok := entries[name]; ok {
-			report.Tasks = append(report.Tasks, e)
+		e, ok := entries[name]
+		if !ok {
+			e = TaskReport{Task: name, Status: StatusNotRun, Reason: notRunReason(g, name, entries)}
+			entries[name] = e
 		}
+		report.Tasks = append(report.Tasks, e)
 	}
 	report.summarize()
 	r.lastReport = report
@@ -265,4 +268,23 @@ func failedEntry(name, reason string, err error) TaskReport {
 		e.ExitStatus = te.ExitStatus
 	}
 	return e
+}
+
+// notRunReason explains why a task never started: a dependency
+// failed or did not run, or the build stopped after a failure
+// elsewhere before this task became ready.
+func notRunReason(g *graph.Graph, name string, entries map[string]TaskReport) string {
+	for _, e := range g.Deps(name) {
+		dep, ok := entries[e.Dep]
+		if !ok {
+			continue
+		}
+		if dep.Status == StatusFailed {
+			return "dependency failed: " + e.Dep
+		}
+		if dep.Status == StatusNotRun {
+			return "dependency did not run: " + e.Dep
+		}
+	}
+	return "build stopped after a failure"
 }
