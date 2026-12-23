@@ -103,6 +103,7 @@ Dependencies between tasks come from `deps` and from an input of one task matchi
 - `internal/graph`: dependency graph, run order, and cycle reporting.
 - `internal/run`: runs task commands and decides which tasks are up to date.
 - `internal/state`: file and command hashes, and the saved build state in `.forge/state.json`.
+- `internal/cache`: the output cache in `.forge/cache`, keyed by command and input contents.
 
 ## Dependency graph
 
@@ -193,7 +194,8 @@ Skipped tasks print `forge: <task> is up to date` instead of `forge: running <ta
 ### Later items
 
 - Parallel runs check and run independent tasks at the same time, up to a concurrency limit. One coordinator goroutine owns the state file and the ready queue; task goroutines only run commands. See the parallel runs section.
-- The output cache will key stored outputs by the same input and command hashes, and can restore outputs that were deleted instead of rebuilding them.
+- The output cache keys stored outputs by the same input and command hashes, and restores outputs that were deleted instead of rebuilding them. See the output cache section.
+- Input patterns expand to file lists before hashing, and the saved input set includes every matched file.
 - The build report will use the reasons above to explain why each task ran or was skipped.
 
 ## Parallel runs
@@ -206,6 +208,13 @@ Progress lines and command output go through one locked writer, so a line from o
 
 When a task fails, no new task starts. Tasks already running are allowed to finish and are recorded if they succeed; their dependents and everything not yet started do not run. The build returns the first failure, and the list of tasks that ran is reported in dependency order, not finish order.
 
+## Output cache
+
+After a task runs successfully, forge copies its declared outputs into `.forge/cache/<key>/`, with a `manifest.json` naming each output, its content hash, and its permission bits. The key is a SHA-256 over the task name, the command hash, every input path and content hash, the declared output paths, and any extra settings the caller adds, such as environment or profile in later items. Entries are written to a temporary folder and renamed into place, so a reader never sees a half written entry, and two tasks storing the same key keep the first entry.
+
+On a build, a task that is not up to date first tries the cache. A hit restores each output through a temporary file in its own folder, records the task in the state file, and counts as up to date for dependents, so deleting an output and rebuilding does not rerun the tasks downstream of it. A miss, including a damaged entry or stored contents that no longer match their hash, runs the task as usual. A task whose outputs are already on disk backfills a missing cache entry while it is skipped, so clearing the cache does not force a rerun to refill it.
+
+Tasks with no outputs are never cached, and a task that does not create a declared output stores nothing. The cache assumes declared outputs capture everything a task produces. `--no-cache` turns both reading and writing off for one build. `forge cache` reports the entry count and size, and `forge cache clear` removes every entry.
 ## Watch mode
 
 Watch is a serial polling coordinator around the regular incremental

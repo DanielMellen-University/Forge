@@ -79,9 +79,11 @@ func TestBuildStateNextToBuildFile(t *testing.T) {
 
 func TestBuildWarnsOnCorruptState(t *testing.T) {
 	dir := incrementalProject(t)
-	run(t, dir, "build")
+	// --no-cache: with the output cache on, corrupt state still
+	// restores outputs from cache instead of rerunning tasks.
+	run(t, dir, "build", "--no-cache")
 	writeFile(t, dir, ".forge/state.json", "not json")
-	code, _, errb := run(t, dir, "build")
+	code, _, errb := run(t, dir, "build", "--no-cache")
 	if code != ExitOK || !strings.Contains(errb, "forge: ignoring corrupt build state .forge/state.json") || !strings.Contains(errb, "forge: running app") {
 		t.Fatalf("code %d, stderr %q", code, errb)
 	}

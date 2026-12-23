@@ -14,6 +14,9 @@ type project struct {
 	t   *testing.T
 	dir string
 	src string
+	// cache enables the output cache; off by default so incremental
+	// tests see rebuilds instead of cache restores.
+	cache bool
 }
 
 func newProject(t *testing.T, src string) *project {
@@ -66,7 +69,7 @@ func (p *project) build(target string) ([]string, string) {
 		p.t.Fatal(err)
 	}
 	var out, errb bytes.Buffer
-	r := &Runner{Dir: p.dir, Stdout: &out, Stderr: &errb}
+	r := &Runner{Dir: p.dir, Stdout: &out, Stderr: &errb, NoCache: !p.cache}
 	ran, err := r.Build(f, target)
 	if err != nil {
 		p.t.Fatalf("build: %v\n%s", err, errb.String())
@@ -276,7 +279,7 @@ func TestFailedTaskIsNotRecorded(t *testing.T) {
 	}
 	for i := 0; i < 2; i++ {
 		var out, errb bytes.Buffer
-		r := &Runner{Dir: p.dir, Stdout: &out, Stderr: &errb}
+		r := &Runner{Dir: p.dir, Stdout: &out, Stderr: &errb, NoCache: !p.cache}
 		if _, err := r.Build(f, "a"); err == nil {
 			t.Fatal("expected failure")
 		}
@@ -297,7 +300,7 @@ func TestStateSavedForTasksBeforeFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errb bytes.Buffer
-	r := &Runner{Dir: p.dir, Stdout: &out, Stderr: &errb}
+	r := &Runner{Dir: p.dir, Stdout: &out, Stderr: &errb, NoCache: !p.cache}
 	if _, err := r.Build(f, "b"); err == nil {
 		t.Fatal("expected failure")
 	}
@@ -416,7 +419,7 @@ func TestDirectoryInputIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errb bytes.Buffer
-	r := &Runner{Dir: p.dir, Stdout: &out, Stderr: &errb}
+	r := &Runner{Dir: p.dir, Stdout: &out, Stderr: &errb, NoCache: !p.cache}
 	_, err = r.Build(f, "a")
 	if err == nil || !strings.Contains(err.Error(), `task "a": src: is a directory`) {
 		t.Fatalf("err %v", err)

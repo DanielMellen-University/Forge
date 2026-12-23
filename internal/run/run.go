@@ -21,6 +21,9 @@ type Runner struct {
 	// build. Zero or less means automatic, based on the number of
 	// CPUs. One runs tasks strictly in dependency order.
 	Jobs int
+	// NoCache turns off the output cache: tasks always run when they
+	// are out of date, and their outputs are not stored.
+	NoCache bool
 }
 
 func (r *Runner) stdout() io.Writer {
