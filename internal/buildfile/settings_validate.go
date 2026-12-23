@@ -1,5 +1,7 @@
 package buildfile
 
+import "strings"
+
 // ValidSettingName reports whether name can be used in a setting
 // declaration, in a task reference or on the command line.
 func ValidSettingName(name string) bool {
@@ -35,6 +37,30 @@ func validateSettings(f *File) []*Error {
 			continue
 		}
 		seen[s.Name.Text] = s.Name.Pos
+	}
+	for _, task := range f.Tasks {
+		errs = append(errs, validateEnv(task)...)
+	}
+	return errs
+}
+
+func validateEnv(task *Task) []*Error {
+	var errs []*Error
+	seen := map[string]Pos{}
+	for _, env := range task.Env {
+		name := env.Name.Text
+		if !validName(name, false) {
+			errs = append(errs, errorf(env.Name.Pos, "invalid environment variable name %q", name))
+			continue
+		}
+		// Windows environment names are case-insensitive. Reject
+		// conflicting spellings on every platform for a portable build.
+		key := strings.ToUpper(name)
+		if first, duplicate := seen[key]; duplicate {
+			errs = append(errs, errorf(env.Name.Pos, "environment variable %q is set more than once in task %q (first at line %d)", name, task.Name, first.Line))
+			continue
+		}
+		seen[key] = env.Name.Pos
 	}
 	return errs
 }

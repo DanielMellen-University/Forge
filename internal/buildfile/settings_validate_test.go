@@ -29,3 +29,16 @@ func TestDuplicateSettingReportsBothLocations(t *testing.T) {
 		t.Fatalf("error = %v, want %s", err, want)
 	}
 }
+
+func TestEnvironmentNamesArePortableAndTaskLocal(t *testing.T) {
+	const src = "task a {\n env A.B = literal\n env MODE = release\n env mode = debug\n}\ntask b { env mode = test }\n"
+	_, err := ParseValidated("forge.build", []byte(src))
+	if err == nil {
+		t.Fatal("accepted invalid and duplicate names")
+	}
+	lines := strings.Split(err.Error(), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[0], "forge.build:2:6: invalid environment variable name") ||
+		!strings.Contains(lines[1], "forge.build:4:6: environment variable \"mode\" is set more than once in task \"a\"") {
+		t.Fatalf("error = %v", err)
+	}
+}
