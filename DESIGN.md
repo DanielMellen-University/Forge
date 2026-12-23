@@ -171,7 +171,7 @@ Skipped tasks print `forge: <task> is up to date` instead of `forge: running <ta
 ### Later items
 
 - Parallel runs check and run independent tasks at the same time, up to a concurrency limit. One coordinator goroutine owns the state file and the ready queue; task goroutines only run commands. See the parallel runs section.
-- The output cache will key stored outputs by the same input and command hashes, and can restore outputs that were deleted instead of rebuilding them.
+- The output cache keys stored outputs by the same input and command hashes, and restores outputs that were deleted instead of rebuilding them. See the output cache section.
 - Input patterns will expand to file lists before hashing, and the saved input set will then include every matched file.
 - The build report will use the reasons above to explain why each task ran or was skipped.
 
