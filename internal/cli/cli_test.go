@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/DanielMellen-University/Forge/internal/version"
 )
 
 func run(t *testing.T, dir string, args ...string) (int, string, string) {
@@ -33,9 +35,11 @@ func writeBuild(t *testing.T, src string) string {
 }
 
 func TestVersion(t *testing.T) {
-	code, out, _ := run(t, t.TempDir(), "version")
-	if code != ExitOK || !strings.HasPrefix(out, "forge ") {
-		t.Fatalf("code %d, out %q", code, out)
+	for _, arg := range []string{"version", "--version"} {
+		code, out, stderr := run(t, t.TempDir(), arg)
+		if code != ExitOK || out != "forge "+version.Current+"\n" || stderr != "" {
+			t.Fatalf("%s: code %d, out %q, stderr %q", arg, code, out, stderr)
+		}
 	}
 }
 
