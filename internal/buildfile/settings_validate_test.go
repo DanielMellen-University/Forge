@@ -42,3 +42,16 @@ func TestEnvironmentNamesArePortableAndTaskLocal(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 }
+
+func TestEnvironmentReferenceRequiresDeclarationOrDefault(t *testing.T) {
+	const good = "task a {\n env A = setting later\n env B = setting fallback default \"\"\n}\nsetting later = build\n"
+	if _, err := ParseValidated("forge.build", []byte(good)); err != nil {
+		t.Fatal(err)
+	}
+	const bad = "task a {\n env A = setting missed\n env B = setting été default fine\n}\n"
+	_, err := ParseValidated("forge.build", []byte(bad))
+	if err == nil || !strings.Contains(err.Error(), "forge.build:2:18: setting \"missed\" is not declared and has no default") ||
+		!strings.Contains(err.Error(), "forge.build:3:18: invalid setting name") {
+		t.Fatalf("error = %v", err)
+	}
+}

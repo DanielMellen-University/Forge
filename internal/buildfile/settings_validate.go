@@ -39,12 +39,12 @@ func validateSettings(f *File) []*Error {
 		seen[s.Name.Text] = s.Name.Pos
 	}
 	for _, task := range f.Tasks {
-		errs = append(errs, validateEnv(task)...)
+		errs = append(errs, validateEnv(task, seen)...)
 	}
 	return errs
 }
 
-func validateEnv(task *Task) []*Error {
+func validateEnv(task *Task, settings map[string]Pos) []*Error {
 	var errs []*Error
 	seen := map[string]Pos{}
 	for _, env := range task.Env {
@@ -61,6 +61,15 @@ func validateEnv(task *Task) []*Error {
 			continue
 		}
 		seen[key] = env.Name.Pos
+		if env.Setting == nil {
+			continue
+		}
+		ref := *env.Setting
+		if !ValidSettingName(ref.Text) {
+			errs = append(errs, errorf(ref.Pos, "invalid setting name %q", ref.Text))
+		} else if _, declared := settings[ref.Text]; !declared && env.Value.Pos.Line == 0 {
+			errs = append(errs, errorf(ref.Pos, "setting %q is not declared and has no default", ref.Text))
+		}
 	}
 	return errs
 }
