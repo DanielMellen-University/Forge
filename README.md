@@ -143,6 +143,22 @@ task hello {
 - `inputs` and `outputs` are paths relative to the build file, written with `/` on every platform.
 - `command` is a program and its arguments. Repeat it to run several commands in order.
 
+### Input file patterns
+
+Quote file patterns in `inputs`: `inputs = ["src/*.go", "assets/**/*.json"]`.
+`*` matches within one path segment, and a whole `**` segment matches
+zero or more directories. Matching is case-sensitive on Linux and Windows.
+Use `/` separators regardless of platform. Brace groups, brackets, and `?`
+are not wildcards.
+
+A pattern matches regular files, not directories or symbolic links. A
+pattern with no matches contributes no inputs; literal missing paths keep
+their existing behavior. Wildcard scans ignore Forge's own root `.forge/`
+state. If a matching file is added, removed, or edited, the next build
+reruns the task. A pattern can also depend on another task's declared
+output, even before that file exists.
+
+
 [DESIGN.md](DESIGN.md) describes the full format, and [examples/hello](examples/hello) has a complete example. [BACKLOG.md](BACKLOG.md) lists the planned work.
 
 ## Development
