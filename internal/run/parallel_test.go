@@ -111,3 +111,22 @@ func TestEffectiveJobs(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncWriterSerializes(t *testing.T) {
+	var buf bytes.Buffer
+	w := &syncWriter{mu: &sync.Mutex{}, w: &buf}
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 50; j++ {
+				w.Write([]byte("line\n"))
+			}
+		}()
+	}
+	wg.Wait()
+	if got := strings.Count(buf.String(), "line\n"); got != 1000 {
+		t.Fatalf("wrote %d whole lines, want 1000", got)
+	}
+}
