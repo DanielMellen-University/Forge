@@ -1,6 +1,7 @@
 package watch
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -21,5 +22,26 @@ func TestSessionBuildsTheObservedPlan(t *testing.T) {
 	s.Step(start.Add(3 * time.Second))
 	if !slices.Equal(built, []string{"first", "second"}) {
 		t.Fatalf("built %v", built)
+	}
+}
+
+func TestFailedBuildDoesNotStopWatchOrRepeatUnchanged(t *testing.T) {
+	p := Project{Snapshot: Snapshot{BuildFile: "v1"}}
+	var errorsShown []error
+	builds := 0
+	cause := errors.New("command failed")
+	s := New(0, func() (Project, error) { return p, nil }, func(Project) error {
+		builds++
+		if builds == 1 {
+			return cause
+		}
+		return nil
+	}, func(err error) { errorsShown = append(errorsShown, err) })
+	s.Step(time.Time{})
+	s.Step(time.Time{})
+	p.Snapshot.BuildFile = "v2"
+	s.Step(time.Time{})
+	if builds != 2 || !slices.Equal(errorsShown, []error{cause}) {
+		t.Fatalf("%d builds, errors %v", builds, errorsShown)
 	}
 }

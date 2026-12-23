@@ -21,6 +21,8 @@ func (s *Session) Step(now time.Time) {
 		s.report(err)
 		return
 	}
+	// Record attempts before building: a failed build should be reported
+	// once and retried on the next edit, not repeated on every poll.
 	if s.gate.accept(now, p.Snapshot) {
 		if err := s.build(p); err != nil {
 			s.report(err)
