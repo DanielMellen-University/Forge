@@ -1,13 +1,16 @@
 package watch
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 
 	"github.com/DanielMellen-University/Forge/internal/buildfile"
 	"github.com/DanielMellen-University/Forge/internal/graph"
+	"github.com/DanielMellen-University/Forge/internal/state"
 )
 
 type plan struct {
@@ -66,4 +69,18 @@ func (p plan) paths() ([]string, error) {
 	// The runner already orders producers before consumers. Watching
 	// their declared outputs would feed our own writes back into watch.
 	return slices.DeleteFunc(paths, func(path string) bool { return generated[path] }), nil
+}
+
+func hashInput(dir, input string) (string, error) {
+	info, err := os.Stat(filepath.Join(dir, state.LocalPath(input)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return state.Missing, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", input, err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("%s: not a regular file", input)
+	}
+	return state.HashFile(dir, input)
 }

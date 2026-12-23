@@ -69,3 +69,27 @@ func TestPathsIgnoreReachableGeneratedOutputs(t *testing.T) {
 		t.Fatalf("paths: %v, %v", got, err)
 	}
 }
+
+func TestHashInputNoticesSameSizeContentChangeAndMissingPath(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "source.txt", "one")
+	before, err := hashInput(dir, "source.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, "source.txt", "two")
+	after, err := hashInput(dir, "source.txt")
+	if err != nil || after == before {
+		t.Fatalf("content change hash: %q -> %q: %v", before, after, err)
+	}
+	if err := os.Remove(filepath.Join(dir, "source.txt")); err != nil {
+		t.Fatal(err)
+	}
+	missing, err := hashInput(dir, "source.txt")
+	if err != nil || missing == after {
+		t.Fatalf("removal hash: %q -> %q: %v", after, missing, err)
+	}
+	if _, err := hashInput(dir, "."); err == nil {
+		t.Fatal("directory must not be hashed as an input file")
+	}
+}
