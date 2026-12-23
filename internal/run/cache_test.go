@@ -78,3 +78,23 @@ func TestCacheRestoresWithoutState(t *testing.T) {
 		t.Fatal("wrong restored contents")
 	}
 }
+
+func TestNoCacheReruns(t *testing.T) {
+	p := cacheProject(t)
+	p.wantRan("app", "gen", "app")
+	p.remove("bin/app")
+	// With the cache off the deleted output is rebuilt by running.
+	f, err := buildfile.Read(filepath.Join(p.dir, "forge.build"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &Runner{Dir: p.dir, Stdout: &discardWriter{}, Stderr: &discardWriter{}, NoCache: true}
+	ran, err := r.Build(f, "app")
+	if err != nil || strings.Join(ran, ",") != "app" {
+		t.Fatalf("ran %v, err %v", ran, err)
+	}
+}
+
+type discardWriter struct{}
+
+func (discardWriter) Write(p []byte) (int, error) { return len(p), nil }
