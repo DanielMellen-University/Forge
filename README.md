@@ -116,7 +116,18 @@ Forge records each task after it runs successfully in `.forge/state.json`, next 
 - its list of outputs changed, or an output is missing or its contents changed
 - a task it depends on ran in this build
 
-Files are compared by their contents, not by modification time. A task with no outputs is skipped while its inputs and commands are unchanged, and a task with no inputs is skipped while its outputs and commands are unchanged. If the state file is missing or damaged, every needed task runs once and a new state file is written. [DESIGN.md](DESIGN.md) lists the exact rules.
+Files are compared by their contents, not by modification time.
+
+### Output cache
+
+When a task runs, forge stores its outputs in `.forge/cache` under a content key made from the task name, its commands, and the contents of its inputs. If the outputs are later deleted, or the build state is lost, but the key still matches, forge restores the outputs instead of running the task:
+
+```
+forge: hello restored from cache
+forge: hello done
+```
+
+A changed input or command gives a different key, so the task reruns and stores a fresh entry. Restoring counts as up to date for tasks that depend on it. Use `--no-cache` to bypass the cache for one build, `forge cache` to see how much it holds, and `forge cache clear` to empty it. The cache assumes a task's declared outputs capture everything it produces; a task with side effects beyond its outputs should not rely on being restored. A task with no outputs is skipped while its inputs and commands are unchanged, and a task with no inputs is skipped while its outputs and commands are unchanged. If the state file is missing or damaged, every needed task runs once and a new state file is written. [DESIGN.md](DESIGN.md) lists the exact rules.
 
 ## Build files
 
