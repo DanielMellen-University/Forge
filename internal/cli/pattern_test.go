@@ -16,7 +16,10 @@ func patternProject(t *testing.T, input string) string {
 
 func wantPatternBuild(t *testing.T, dir string, rebuild bool, args ...string) {
 	t.Helper()
-	code, _, errb := run(t, dir, append([]string{"build"}, args...)...)
+	// --no-cache: these tests cover pattern rebuild decisions. With
+	// the output cache on, returning to an earlier input set restores
+	// the earlier output instead of rerunning the task.
+	code, _, errb := run(t, dir, append([]string{"build", "--no-cache"}, args...)...)
 	want := "forge: app is up to date"
 	if rebuild {
 		want = "forge: running app"
