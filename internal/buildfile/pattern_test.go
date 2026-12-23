@@ -57,6 +57,8 @@ func TestMatchInputRecursive(t *testing.T) {
 		{"**/test/**/a.go", "src/test/one/two/a.go", true},
 		{"**/test/**/a.go", "src/test/one/b.go", false},
 		{"src/**", "src/a/b.txt", true},
+		{"src/**", "src", false},
+		{"**", "one.txt", true},
 	} {
 		if got := MatchInput(tc.input, tc.file); got != tc.want {
 			t.Errorf("MatchInput(%q, %q) = %t, want %t", tc.input, tc.file, got, tc.want)

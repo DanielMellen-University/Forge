@@ -40,10 +40,14 @@ func MatchInput(input, file string) bool {
 	prev := make([]bool, len(names)+1)
 	next := make([]bool, len(names)+1)
 	prev[0] = true
-	for _, part := range parts {
-		next[0] = part == "**" && prev[0]
+	for i, part := range parts {
+		last := i == len(parts)-1
+		next[0] = part == "**" && !last && prev[0]
 		for j, name := range names {
-			if part == "**" {
+			if part == "**" && last {
+				// A terminal recursive star still has to consume the file name.
+				next[j+1] = prev[j] || next[j]
+			} else if part == "**" {
 				next[j+1] = prev[j+1] || next[j]
 			} else {
 				next[j+1] = prev[j] && matchSegment(part, name)
