@@ -50,3 +50,32 @@ profile release { setting mode = release }
 		t.Fatalf("profile configuration was not preserved: %+v", p)
 	}
 }
+
+func TestValidateProfilesPortablyAndWithoutValueEcho(t *testing.T) {
+	_, err := ParseValidated("profile.build", []byte(`profile release { default missing }
+profile release {}
+profile default {}
+profile COM1 {}
+profile aux {}
+profile debug {
+    setting mode = one
+    setting mode = synthetic-secret
+    env Mode = setting missing
+    env MODE = synthetic-secret
+}
+`))
+	if err == nil {
+		t.Fatal("accepted invalid profiles")
+	}
+	for _, want := range []string{"default task \"missing\"", "profile \"release\" is defined more than once",
+		"reserved profile name \"default\"", "reserved profile name \"COM1\"", "reserved profile name \"aux\"",
+		"setting \"mode\" is defined more than once", "setting \"missing\" is not declared",
+		"environment variable \"MODE\" is set more than once"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error did not contain %q: %v", want, err)
+		}
+	}
+	if strings.Contains(err.Error(), "synthetic-secret") {
+		t.Fatal("validation exposed a setting value")
+	}
+}
