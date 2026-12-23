@@ -152,3 +152,33 @@ task package {
 		t.Fatalf("release root ran in debug: %v", err)
 	}
 }
+
+func TestNamedProfileRejectsUnsafePrerequisiteBeforeAnyWrites(t *testing.T) {
+	dir := writeBuild(t, `profile debug { default app }
+task app {
+    deps = [unsafe]
+    outputs = ["{{out}}/app.txt"]
+    command = [`+helper("touch", "{{out}}/app.txt")+`]
+}
+task unsafe {
+    outputs = ["shared.txt"]
+    command = [`+helper("touch", "shared.txt")+`]
+}
+`)
+	code, out, stderr := run(t, dir, "build", "--profile", "debug")
+	if code != ExitError || out != "" || !strings.Contains(stderr, "task \"unsafe\" must declare its outputs under {{out}}/") {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, stderr)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "forge.build" {
+		t.Fatalf("invalid profile wrote data: %v, %v", entries, err)
+	}
+	// The ordinary build still allows an ordinary output path.
+	code, _, stderr = run(t, dir, "build", "unsafe")
+	if code != ExitOK {
+		t.Fatalf("ordinary build: code=%d stderr=%q", code, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "shared.txt")); err != nil {
+		t.Fatal(err)
+	}
+}
