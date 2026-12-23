@@ -109,3 +109,36 @@ func TestObserveTracksConfigAndInputContentSeparately(t *testing.T) {
 		t.Fatalf("expanded snapshot: %+v, %v", second, err)
 	}
 }
+
+func TestObserveProfileUsesSelectedRootAndIgnoresSiblingArtifacts(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "forge.build")
+	src := `default dev
+profile release { default ship }
+task dev { inputs = ["dev.txt"] }
+task ship { inputs = ["**/*.txt", "{{out}}/explicit.txt"] }
+`
+	for file, content := range map[string]string{
+		"forge.build": src, "source.txt": "base source", "forge-out/debug/foreign.txt": "debug artifact",
+		"forge-out/release/explicit.txt": "explicit release input", "forge-out/release/implicit.txt": "unlisted",
+	} {
+		full := filepath.Join(dir, filepath.FromSlash(file))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	project, err := ObserveProfile(path, "", "release")
+	if err != nil || project.Target != "ship" || project.File.ProfileName() != "release" {
+		t.Fatalf("project=%+v err=%v", project, err)
+	}
+	if inputs := project.Snapshot.Inputs; len(inputs) != 2 || inputs["source.txt"] == "" ||
+		inputs["forge-out/release/explicit.txt"] == "" {
+		t.Fatalf("wrong watched inputs: %+v", inputs)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".forge")); !os.IsNotExist(err) {
+		t.Fatalf("observation wrote state: %v", err)
+	}
+}
