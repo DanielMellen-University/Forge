@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/DanielMellen-University/Forge/internal/buildfile"
+	"github.com/DanielMellen-University/Forge/internal/cache"
 	"github.com/DanielMellen-University/Forge/internal/graph"
 	"github.com/DanielMellen-University/Forge/internal/state"
 )
@@ -106,14 +107,42 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, order []string) ([]str
 			if s, ok := st.Tasks[name]; ok {
 				saved = &s
 			}
+			key := r.cacheKey(t, before)
 			if state.Check(saved, before, upstreamRan(g, name, ran)) == "" {
+				// Backfill the cache for outputs that are already
+				// on disk, for example after the cache was cleared.
+				if key != "" && !cache.Has(r.Dir, key) {
+					if _, err := cache.Store(r.Dir, key, name, outputPaths(t)); err != nil {
+						fmt.Fprintf(r.stderr(), "forge: cannot store %s in cache: %v\n", name, err)
+					}
+				}
 				fmt.Fprintf(r.stderr(), "forge: %s is up to date\n", name)
 				finish(name)
 				continue
 			}
+			if key != "" {
+				restored, err := cache.Restore(r.Dir, key, outputPaths(t))
+				if err != nil {
+					fmt.Fprintf(r.stderr(), "forge: cannot restore %s from cache: %v\n", name, err)
+				} else if restored {
+					fmt.Fprintf(r.stderr(), "forge: %s restored from cache\n", name)
+					after, err := state.Snapshot(r.Dir, t)
+					if err != nil {
+						failed = fmt.Errorf("task %q: %w", name, err)
+						break
+					}
+					after.Inputs = before.Inputs
+					st.Tasks[name] = after
+					if err := st.Save(r.Dir); err != nil {
+						fmt.Fprintf(r.stderr(), "forge: cannot save build state: %v\n", err)
+					}
+					finish(name)
+					continue
+				}
+			}
 			fmt.Fprintf(r.stderr(), "forge: running %s\n", name)
 			running++
-			go func(name string, t *buildfile.Task, before state.TaskState) {
+			go func(name string, t *buildfile.Task, before state.TaskState, key string) {
 				if err := r.Task(t); err != nil {
 					results <- taskResult{name: name, err: err}
 					return
@@ -126,8 +155,13 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, order []string) ([]str
 				// Inputs are recorded as they were before the run,
 				// because a task may rewrite one of its own inputs.
 				after.Inputs = before.Inputs
+				if key != "" {
+					if _, err := cache.Store(r.Dir, key, name, outputPaths(t)); err != nil {
+						fmt.Fprintf(r.stderr(), "forge: cannot store %s in cache: %v\n", name, err)
+					}
+				}
 				results <- taskResult{name: name, after: after}
-			}(name, t, before)
+			}(name, t, before, key)
 		}
 		if running == 0 {
 			break
@@ -155,6 +189,24 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, order []string) ([]str
 		}
 	}
 	return ranList, failed
+}
+
+// outputPaths returns the declared output paths of t.
+func outputPaths(t *buildfile.Task) []string {
+	paths := make([]string, len(t.Outputs))
+	for i, o := range t.Outputs {
+		paths[i] = o.Text
+	}
+	return paths
+}
+
+// cacheKey returns the output cache key for t, or "" when the cache is
+// off or the task has no outputs to store.
+func (r *Runner) cacheKey(t *buildfile.Task, before state.TaskState) string {
+	if r.NoCache || len(t.Outputs) == 0 {
+		return ""
+	}
+	return cache.Key(t.Name, before, outputPaths(t))
 }
 
 // upstreamRan returns the first dependency of name, in graph order,
