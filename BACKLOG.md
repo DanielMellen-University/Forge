@@ -10,7 +10,7 @@ Forge is a build system written in Go. Each item is one PR with at least 20 smal
 6. **Input file patterns (done, #6).** Allow patterns such as `src/*.go` and `src/**/*.go` in inputs.
 7. **Environment and settings.** Pass environment variables and settings from the build file and the command line into tasks.
 8. **Watch mode (done, #7).** Watch inputs and rebuild when they change.
-9. **Build report.** Report which tasks ran, which were skipped and why, and why a task failed.
+9. **Build report (done).** Report which tasks ran, which were skipped and why, and why a task failed.
 10. **Graph drawing.** Add a command that prints the dependency graph.
 11. **Build profiles.** Support profiles such as debug and release.
 12. **Release v1.0.0.** Tag v1.0.0 with docs and example projects.
