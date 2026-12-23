@@ -49,3 +49,30 @@ func TestBuildCLIInjectsOverrideAfterTaskName(t *testing.T) {
 		t.Fatalf("mode.txt = %q, %v", got, err)
 	}
 }
+
+func TestBuildCLICachesEmptyOverrideAsItsOwnValue(t *testing.T) {
+	t.Setenv("FORGE_TEST_COLOR", "ambient")
+	dir := writeBuild(t, "default app\nsetting color = blue\ntask app {\n outputs = [\"color.txt\"]\n env FORGE_TEST_COLOR = setting color\n command = ["+helper("envwrite", "FORGE_TEST_COLOR", "color.txt")+"]\n}\n")
+	output := filepath.Join(dir, "color.txt")
+	for _, step := range []struct {
+		args          []string
+		value, status string
+		remove        bool
+	}{
+		{[]string{"build"}, "blue", "running app", false},
+		{[]string{"build", "--set=color="}, "", "running app", false},
+		{[]string{"build", "--set", "color="}, "", "restored from cache", true},
+		{[]string{"build"}, "blue", "restored from cache", true},
+	} {
+		if step.remove {
+			if err := os.Remove(output); err != nil {
+				t.Fatal(err)
+			}
+		}
+		code, _, stderr := run(t, dir, step.args...)
+		got, err := os.ReadFile(output)
+		if code != ExitOK || err != nil || string(got) != step.value || !strings.Contains(stderr, step.status) {
+			t.Fatalf("%v: exit %d, output %q (%v), diagnostic %q", step.args, code, got, err, stderr)
+		}
+	}
+}
