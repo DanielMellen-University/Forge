@@ -28,8 +28,9 @@ type Task struct {
 
 // EnvBinding sets a variable for the child processes of a task.
 type EnvBinding struct {
-	Name  Value
-	Value Value
+	Name    Value
+	Setting *Value // nil for a literal assignment
+	Value   Value  // literal or fallback; a zero position means no fallback
 }
 
 // Command is one command line, stored as its argument list.

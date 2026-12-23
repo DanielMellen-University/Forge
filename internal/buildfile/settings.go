@@ -41,15 +41,38 @@ func (p *parser) parseEnv(t *Task) error {
 	if err := p.expect(tokEquals); err != nil {
 		return err
 	}
-	value, err := p.parseValue()
-	if err != nil {
-		return err
+	binding := EnvBinding{Name: name}
+	if p.cur.kind == tokIdent && p.cur.text == "setting" {
+		if err := p.advance(); err != nil {
+			return err
+		}
+		ref, err := p.parseName("setting")
+		if err != nil {
+			return err
+		}
+		binding.Setting = &ref
+		if p.cur.kind == tokIdent && p.cur.text == "default" {
+			if err := p.advance(); err != nil {
+				return err
+			}
+			value, err := p.parseValue()
+			if err != nil {
+				return err
+			}
+			binding.Value = value
+		}
+	} else {
+		value, err := p.parseValue()
+		if err != nil {
+			return err
+		}
+		binding.Value = value
 	}
 	if p.cur.kind != tokRBrace {
 		if err := p.endStatement(); err != nil {
 			return err
 		}
 	}
-	t.Env = append(t.Env, EnvBinding{Name: name, Value: value})
+	t.Env = append(t.Env, binding)
 	return nil
 }

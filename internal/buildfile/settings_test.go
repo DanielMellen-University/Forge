@@ -32,3 +32,21 @@ func TestParseTaskEnvironmentLiterals(t *testing.T) {
 		t.Fatalf("unexpected environment literals: %+v", bindings)
 	}
 }
+
+func TestParseEnvironmentSettingReferences(t *testing.T) {
+	const src = "task build {\n  env A = setting mode\n  env B = setting format default \"\"\n  env C = \"setting\"\n}\n"
+	f, err := Parse("forge.build", []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b, c := f.Tasks[0].Env[0], f.Tasks[0].Env[1], f.Tasks[0].Env[2]
+	if a.Setting == nil || a.Setting.Text != "mode" || a.Value.Pos.Line != 0 {
+		t.Fatalf("unfallbacked reference: %+v", a)
+	}
+	if b.Setting == nil || b.Setting.Text != "format" || b.Value.Text != "" || b.Value.Pos.Line != 3 {
+		t.Fatalf("reference with explicit empty fallback: %+v", b)
+	}
+	if c.Setting != nil || c.Value.Text != "setting" {
+		t.Fatalf("quoted keyword must remain literal: %+v", c)
+	}
+}
