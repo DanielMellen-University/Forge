@@ -1,10 +1,16 @@
 package cli
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
 	"time"
+
+	runner "github.com/DanielMellen-University/Forge/internal/run"
+	"github.com/DanielMellen-University/Forge/internal/watch"
 )
 
 type watchOptions struct {
@@ -43,4 +49,31 @@ func parseWatch(args []string, stderr io.Writer) (watchOptions, bool, int) {
 		return opts, false, ExitOK
 	}
 	return watchOptions{}, true, ExitUsage
+}
+
+func runWatch(args []string, stdout, stderr io.Writer) int {
+	opts, done, code := parseWatch(args, stderr)
+	if done {
+		return code
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	fmt.Fprintf(stderr, "forge: watching %s (Ctrl+C to stop)\n", opts.file)
+	newWatchSession(opts, stdout, stderr).Run(ctx, opts.poll)
+	return ExitOK
+}
+
+func newWatchSession(opts watchOptions, stdout, stderr io.Writer) *watch.Session {
+	return watch.New(opts.quiet, func() (watch.Project, error) {
+		return watch.Observe(opts.file, opts.target)
+	}, func(p watch.Project) error {
+		r := runner.Runner{Dir: p.Dir, Stdout: stdout, Stderr: stderr, Jobs: opts.jobs}
+		if _, err := r.Build(p.File, p.Target); err != nil {
+			return err
+		}
+		fmt.Fprintf(stderr, "forge: %s done\n", p.Target)
+		return nil
+	}, func(err error) {
+		fmt.Fprintf(stderr, "forge watch: %v\n", err)
+	})
 }

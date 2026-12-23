@@ -34,3 +34,11 @@ func TestParseWatchRejectsInvalidArguments(t *testing.T) {
 		}
 	}
 }
+
+func TestWatchHelpIsDispatchedWithoutStartingWatch(t *testing.T) {
+	var errlog bytes.Buffer
+	code := Run([]string{"watch", "-h"}, io.Discard, &errlog)
+	if code != ExitOK || !strings.Contains(errlog.String(), "Usage of watch") || !strings.Contains(errlog.String(), "debounce") {
+		t.Fatalf("code=%d output=%q", code, errlog.String())
+	}
+}
