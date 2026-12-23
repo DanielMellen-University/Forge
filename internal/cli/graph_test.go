@@ -117,3 +117,26 @@ type failedGraphWriter struct{}
 func (failedGraphWriter) Write([]byte) (int, error) {
 	return 0, io.ErrClosedPipe
 }
+
+func TestGraphCycleOutputMatchesOrderWithoutPartialDrawing(t *testing.T) {
+	for _, src := range []string{
+		"task zeta { deps = [alpha] }\ntask alpha { deps = [zeta] }\n",
+		"task zeta { deps = [alpha] }\ntask alpha { inputs = [\"result.txt\"] }\n",
+	} {
+		// In the second file add the producing declaration inside zeta.
+		if strings.Contains(src, "result.txt") {
+			src = strings.Replace(src, "deps = [alpha] }", "deps = [alpha]\n outputs = [\"result.txt\"]\n}", 1)
+		}
+		dir := writeBuild(t, src)
+		order, orderOut, orderErr := run(t, dir, "order")
+		if order != ExitError || orderOut != "" || !strings.Contains(orderErr, "dependency cycle: zeta -> alpha -> zeta") {
+			t.Fatalf("order code=%d stdout=%q stderr=%q", order, orderOut, orderErr)
+		}
+		for _, format := range []string{"text", "dot", "mermaid"} {
+			code, out, errb := run(t, dir, "graph", "--format", format)
+			if code != ExitError || out != "" || errb != orderErr {
+				t.Fatalf("format=%s code=%d stdout=%q stderr=%q want stderr=%q", format, code, out, errb, orderErr)
+			}
+		}
+	}
+}
