@@ -4,6 +4,8 @@ package cli
 import (
 	"fmt"
 	"io"
+
+	"github.com/DanielMellen-University/Forge/internal/version"
 )
 
 // Exit codes returned by Run.
@@ -31,7 +33,7 @@ Commands:
 `
 
 // Version is the forge version string.
-const Version = "0.1.0-dev"
+const Version = version.Current
 
 // Run executes one command and returns the exit code.
 func Run(args []string, stdout, stderr io.Writer) int {

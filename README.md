@@ -2,7 +2,7 @@
 
 Forge is a small build system written in Go. A project describes its build in a `forge.build` file as a list of tasks, each with inputs, outputs, and commands.
 
-Forge is early in development. It can check and list build files, and build tasks in parallel in dependency order, skipping tasks that are already up to date and restoring deleted outputs from a content cache.
+Forge checks build files, draws dependency graphs, and runs independent tasks in parallel. It skips up-to-date tasks and restores deleted outputs from a content cache.
 
 ## Install
 
@@ -31,7 +31,7 @@ Commands:
   version    Show the forge version
 ```
 
-Both `check` and `list` read `forge.build` in the current folder. Use `-f` to read another file.
+The [command and build-file reference](docs/REFERENCE.md) covers every command and option. Both `check` and `list` read `forge.build` in the current folder. Use `-f` to read another file.
 
 ```sh
 forge check -f examples/hello/forge.build
@@ -197,7 +197,7 @@ summary: 0 ran, 1 restored, 1 skipped, 0 failed, 0 not-run
 forge: hello done
 ```
 
-A changed input or command gives a different key, so the task reruns and stores a fresh entry. Restoring counts as up to date for tasks that depend on it. Use `--no-cache` to bypass the cache for one build, `forge cache` to see how much it holds, and `forge cache clear` to empty it. The cache assumes a task's declared outputs capture everything it produces; a task with side effects beyond its outputs should not rely on being restored. A task with no outputs is skipped while its inputs and commands are unchanged, and a task with no inputs is skipped while its outputs and commands are unchanged. If the state file is missing or damaged, every needed task runs once and a new state file is written. [DESIGN.md](DESIGN.md) lists the exact rules.
+A changed input or command gives a different key, so the task reruns and stores a fresh entry. Restoring counts as up to date for tasks that depend on it. Use `--no-cache` to bypass the cache for one build, `forge cache` to see how much it holds, and `forge cache clear` to empty it. The cache assumes a task's declared outputs capture everything it produces; a task with side effects beyond its outputs should not rely on being restored. A task with no outputs is skipped while its inputs and commands are unchanged, and a task with no inputs is skipped while its outputs and commands are unchanged. If the state file is missing or damaged, Forge treats needed tasks as out of date. It can still restore matching cache entries and records fresh state for successful runs and restores. [DESIGN.md](DESIGN.md) lists the exact rules.
 
 
 ### Build report
@@ -283,7 +283,7 @@ options. For example, `forge build app --set mode=test` passes
 `APP_MODE=test` to the app. The last override for a name wins. `--set mode=`
 explicitly sets an empty value.
 
-Precedence is **CLI override → build-file setting → task fallback**. In the
+Precedence is **CLI override → profile setting → build-file setting → task fallback**. In the
 example, the app gets `release` without an override; remove the setting
 declaration to use `debug`. An override must name a declared setting or a
 setting referenced by a task with a fallback. Literal assignments like
@@ -326,7 +326,7 @@ reruns the task. A pattern can also depend on another task's declared
 output, even before that file exists.
 
 
-[DESIGN.md](DESIGN.md) describes the full format, and [examples/hello](examples/hello) has a complete example. [BACKLOG.md](BACKLOG.md) lists the planned work.
+The source checkout includes the [hello example](https://github.com/DanielMellen-University/Forge/tree/main/examples/hello), the [pipeline example](https://github.com/DanielMellen-University/Forge/tree/main/examples/pipeline) for parallel tasks, cache, patterns, watch and profiles, and [design notes](https://github.com/DanielMellen-University/Forge/blob/main/DESIGN.md). See the [changelog](CHANGELOG.md) for version history.
 
 ## Development
 

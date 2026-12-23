@@ -16,10 +16,12 @@ A project is described by a file named `forge.build` in its root folder. The fil
 
 ```
 file       = { newline | statement } ;
-statement  = default | setting | task ;
+statement  = default | setting | task | profile ;
 default    = "default" value newline ;
 setting    = "setting" settingName "=" value newline ;
 task       = "task" identifier "{" { newline | field } "}" newline ;
+profile    = "profile" profileName "{" { newline | profileField } "}" newline ;
+profileField = ( "default" value | "setting" settingName "=" value | "env" envName "=" envValue ) ( newline | before "}" ) ;
 field      = ( key "=" list | "env" envName "=" envValue ) ( newline | before "}" ) ;
 envValue   = value | "setting" settingName [ "default" value ] ;
 key        = "deps" | "inputs" | "outputs" | "command" ;
@@ -34,6 +36,7 @@ Lists may span lines, items may be separated by commas or newlines, and a traili
 | --- | --- |
 | `default name` | The task built when no task is named. Optional, at most once. |
 | `setting name = value` | Declares a project setting; its name is case-sensitive. |
+| `profile name { ... }` | Selects a configuration with its own default, settings, or child environment. |
 | `task name { ... }` | Declares a task. Names are unique within a file. |
 | `deps = [...]` | Tasks that must finish before this one starts. |
 | `inputs = [...]` | Files the task reads. |
@@ -56,11 +59,14 @@ case-insensitively for consistent builds on Windows and Linux.
 In an environment assignment, bare `setting` starts a reference;
 quote it to assign that word literally. A reference may use a declaration
 later in the file, or it must have a `default`. Values may be empty,
-but not contain NUL. CLI overrides take precedence over declarations,
-which take precedence over the individual binding's fallback. Undefined
+but not contain NUL. CLI overrides take precedence over selected profile settings, then top-level declarations, and then the individual binding's fallback. Undefined
 CLI names are errors. Resolution happens before executing the build;
 only explicitly bound settings affect a task. Task assignments overlay
 the normal inherited environment without modifying it for other tasks.
+
+### Profile plans
+
+A profile is selected before choosing the target and building the graph. Its optional default and environment/settings overlays do not mutate the parsed base file. A positional task still wins over that default. Profile roots are distinct portable `forge-out/NAME` directories. The `{{out}}` token expands literally in declared inputs/outputs and direct argument strings. Broad wildcards ignore generated profile trees; explicitly scoped input patterns still work. For named profiles, reachable declared outputs must lie within that profile's artifact tree, and named profiles partition build state and cache keys. Task programs are trusted, not sandboxed.
 
 ### Paths
 
@@ -111,7 +117,7 @@ Syntax errors stop at the first problem. Validation runs after a successful pars
 
 These names are not accepted yet, and adding them later does not change existing files:
 
-- Top level `profile` blocks for build profiles such as debug and release, and a `settings` block or top level keys for options such as the concurrency limit.
+- A `settings` block or top level keys for options such as the concurrency limit.
 - A task key naming the working folder for its commands, if needed.
 
 Dependencies between tasks come from `deps` and from an input of one task matching an output of another. Both feed the dependency graph.
