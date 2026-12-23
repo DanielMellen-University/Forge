@@ -81,6 +81,10 @@ forge: running generate
   go run ./tools/gen
 forge: running hello
   go build -o bin/hello ./src
+build report for hello:
+  generate: ran (no previous build recorded)
+  hello: ran (no previous build recorded)
+summary: 2 ran, 0 restored, 0 skipped, 0 failed, 0 not-run
 forge: hello done
 ```
 
@@ -107,6 +111,10 @@ After a successful build, running `forge build` again skips tasks that are up to
 ```
 forge: generate is up to date
 forge: hello is up to date
+build report for hello:
+  generate: skipped (up to date)
+  hello: skipped (up to date)
+summary: 0 ran, 0 restored, 2 skipped, 0 failed, 0 not-run
 forge: hello done
 ```
 
@@ -126,11 +134,29 @@ When a task runs, forge stores its outputs in `.forge/cache` under a content key
 
 ```
 forge: hello restored from cache
+build report for hello:
+  generate: skipped (up to date)
+  hello: restored from cache (output missing: bin/hello)
+summary: 0 ran, 1 restored, 1 skipped, 0 failed, 0 not-run
 forge: hello done
 ```
 
 A changed input or command gives a different key, so the task reruns and stores a fresh entry. Restoring counts as up to date for tasks that depend on it. Use `--no-cache` to bypass the cache for one build, `forge cache` to see how much it holds, and `forge cache clear` to empty it. The cache assumes a task's declared outputs capture everything it produces; a task with side effects beyond its outputs should not rely on being restored. A task with no outputs is skipped while its inputs and commands are unchanged, and a task with no inputs is skipped while its outputs and commands are unchanged. If the state file is missing or damaged, every needed task runs once and a new state file is written. [DESIGN.md](DESIGN.md) lists the exact rules.
 
+
+### Build report
+
+After every build, forge prints a report listing each task it needed, in dependency order, as `ran`, `restored from cache`, `skipped`, `failed`, or `not-run`, with the reason. A task that ran or was restored shows why it was out of date, such as `input changed: src/main.go` or `dependency rebuilt: generate`. A failed task shows its failing command and exit status, and tasks left behind by a failure are `not-run` with the dependency that stopped them. A summary line counts each outcome. The report prints on failure too, before the error line.
+
+The text report goes to standard error with the other progress lines. `--report` chooses the form:
+
+```sh
+forge build                 # text report (default)
+forge build --report=json   # JSON report on standard output
+forge build --report=none   # no report
+```
+
+The JSON form has `target`, a `tasks` list (each with `task`, `status`, `reason`, and `durationMs`, plus `command`, `exitStatus`, and `error` for a failed task), and a `summary` of outcome counts. Command output still goes to standard output, so a script that needs clean JSON should keep task commands quiet.
 
 ## Watch mode
 
