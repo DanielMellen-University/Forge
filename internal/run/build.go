@@ -1,6 +1,7 @@
 package run
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"sync"
@@ -109,6 +110,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 			before, err := state.Snapshot(r.Dir, t)
 			if err != nil {
 				failed = fmt.Errorf("task %q: %w", name, err)
+				record(failedEntry(name, "", failed))
 				break
 			}
 			var saved *state.TaskState
@@ -139,6 +141,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 					after, err := state.Snapshot(r.Dir, t)
 					if err != nil {
 						failed = fmt.Errorf("task %q: %w", name, err)
+						record(failedEntry(name, reason, failed))
 						break
 					}
 					after.Inputs = before.Inputs
@@ -183,6 +186,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 			if failed == nil {
 				failed = res.err
 			}
+			record(failedEntry(res.name, res.reason, res.err))
 			done++
 			continue
 		}
@@ -248,4 +252,17 @@ func Dir(buildFile string) (string, error) {
 		return "", err
 	}
 	return filepath.Dir(abs), nil
+}
+
+// failedEntry builds the report entry for a task that failed,
+// naming the failing command and its exit status when the failure
+// came from a command.
+func failedEntry(name, reason string, err error) TaskReport {
+	e := TaskReport{Task: name, Status: StatusFailed, Reason: reason, Error: err.Error()}
+	var te *TaskError
+	if errors.As(err, &te) {
+		e.Command = te.Command
+		e.ExitStatus = te.ExitStatus
+	}
+	return e
 }
