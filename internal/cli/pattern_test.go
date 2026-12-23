@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -30,6 +32,21 @@ func TestSingleStarRebuildsAfterMatchedFileEdit(t *testing.T) {
 	wantPatternBuild(t, dir, true)
 	wantPatternBuild(t, dir, false)
 	writeFile(t, dir, "src/main.go", "two")
+	wantPatternBuild(t, dir, true)
+	wantPatternBuild(t, dir, false)
+}
+
+func TestRecursiveGlobRebuildsOnAddedAndRemovedFiles(t *testing.T) {
+	dir := patternProject(t, "src/**/*.go")
+	writeFile(t, dir, "src/main.go", "one")
+	wantPatternBuild(t, dir, true)
+	wantPatternBuild(t, dir, false)
+	writeFile(t, dir, "src/nested/deep/added.go", "two")
+	wantPatternBuild(t, dir, true)
+	wantPatternBuild(t, dir, false)
+	if err := os.Remove(filepath.Join(dir, "src", "nested", "deep", "added.go")); err != nil {
+		t.Fatal(err)
+	}
 	wantPatternBuild(t, dir, true)
 	wantPatternBuild(t, dir, false)
 }
