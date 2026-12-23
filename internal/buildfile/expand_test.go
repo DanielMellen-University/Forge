@@ -3,6 +3,7 @@ package buildfile
 import (
 	"io/fs"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 )
@@ -139,5 +140,30 @@ func TestExpandSkipsSymlinksAndSpecialFiles(t *testing.T) {
 	got := expand(t, files, "src/**/*.go")
 	if !slices.Equal(got, []string{"src/a.go"}) {
 		t.Errorf("got %v, want only regular source files", got)
+	}
+}
+
+func TestExpandUnmatchedPatternsContributeNoInput(t *testing.T) {
+	files := fstest.MapFS{"src/readme.txt": {}, "file-not-folder": {}}
+	got := expand(t, files, "src/*.go", "missing/**/*.go", "file-not-folder/*.go", "explicit-missing.txt")
+	if !slices.Equal(got, []string{"explicit-missing.txt"}) {
+		t.Errorf("unmatched patterns became literal inputs: %v", got)
+	}
+}
+
+type inaccessibleDir struct{ fstest.MapFS }
+
+func (f inaccessibleDir) ReadDir(dir string) ([]fs.DirEntry, error) {
+	if dir == "src" {
+		return nil, fs.ErrPermission
+	}
+	return f.MapFS.ReadDir(dir)
+}
+
+func TestExpandReportsUnreadableDirectory(t *testing.T) {
+	files := inaccessibleDir{fstest.MapFS{"src/main.go": {}}}
+	_, err := ExpandInputs(files, []Value{{Text: "src/*.go", Pos: Pos{File: "forge.build", Line: 2, Col: 13}}})
+	if err == nil || !strings.Contains(err.Error(), "forge.build:2:13: cannot expand input pattern \"src/*.go\": read \"src\": permission denied") {
+		t.Fatalf("got %v, want a located directory error", err)
 	}
 }
