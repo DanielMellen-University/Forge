@@ -16,3 +16,18 @@ func TestBuildJobsFlag(t *testing.T) {
 		t.Fatalf("code %d, stderr %q", code, errb)
 	}
 }
+
+func TestBuildJobsFlagForms(t *testing.T) {
+	src := "task a {\n  command = [" + helper("append", "log.txt", "a") + "]\n}\n"
+	for _, args := range [][]string{
+		{"build", "--jobs=1", "a"},
+		{"build", "a", "-j=1"},
+		{"build", "-j", "0", "a"},
+	} {
+		dir := writeBuild(t, src)
+		code, _, errb := run(t, dir, args...)
+		if code != ExitOK || !strings.Contains(errb, "forge: a done") {
+			t.Fatalf("%v: code %d, stderr %q", args, code, errb)
+		}
+	}
+}
