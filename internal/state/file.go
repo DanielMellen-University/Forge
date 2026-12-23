@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/DanielMellen-University/Forge/internal/buildfile"
 )
 
 // Path returns the state file path for a project folder.
@@ -19,7 +21,29 @@ func Path(dir string) string {
 // JSON, or has another version gives an empty state and a warning, so
 // the build runs every needed task and writes a fresh state.
 func Load(dir string) (*State, string) {
-	p := Path(dir)
+	return loadAt(dir, Path(dir))
+}
+
+// LoadProfile loads the selected named profile's state separately.
+func LoadProfile(dir, profile string) (*State, string) {
+	path, err := profilePath(dir, profile)
+	if err != nil {
+		return New(), err.Error()
+	}
+	return loadAt(dir, path)
+}
+
+func profilePath(dir, profile string) (string, error) {
+	if profile == "" {
+		return Path(dir), nil
+	}
+	if !buildfile.ValidProfileName(profile) {
+		return "", fmt.Errorf("invalid profile state scope")
+	}
+	return filepath.Join(dir, DirName, "profiles", profile, FileName), nil
+}
+
+func loadAt(dir, p string) (*State, string) {
 	data, err := os.ReadFile(p)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -44,7 +68,21 @@ func Load(dir string) (*State, string) {
 // file first and renames it into place, so an interrupted save never
 // leaves a half written state file.
 func (s *State) Save(dir string) error {
-	if err := os.MkdirAll(filepath.Join(dir, DirName), 0o755); err != nil {
+	return s.saveAt(Path(dir))
+}
+
+// SaveProfile writes only the selected profile's state file.
+func (s *State) SaveProfile(dir, profile string) error {
+	path, err := profilePath(dir, profile)
+	if err != nil {
+		return err
+	}
+	return s.saveAt(path)
+}
+
+func (s *State) saveAt(path string) error {
+	parent := filepath.Dir(path)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return err
 	}
 	data, err := json.MarshalIndent(s, "", "  ")
@@ -52,7 +90,7 @@ func (s *State) Save(dir string) error {
 		return err
 	}
 	data = append(data, '\n')
-	tmp, err := os.CreateTemp(filepath.Join(dir, DirName), "state-*.tmp")
+	tmp, err := os.CreateTemp(parent, "state-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -66,7 +104,7 @@ func (s *State) Save(dir string) error {
 		os.Remove(name)
 		return err
 	}
-	if err := os.Rename(name, Path(dir)); err != nil {
+	if err := os.Rename(name, path); err != nil {
 		os.Remove(name)
 		return err
 	}
