@@ -158,3 +158,21 @@ func TestWatchUsesAlternateBuildRootAndExplicitTarget(t *testing.T) {
 		t.Fatalf("explicit watch target logged %q; forge output %s", got, output.String())
 	}
 }
+
+func TestGeneratedInputsDoNotCauseExtraWatchRuns(t *testing.T) {
+	dir := writeBuild(t, "default app\n"+
+		"task app {\n inputs = [\"gen/**/*.txt\"]\n outputs = [\"out.txt\"]\n command = ["+helper("copy", "gen/deep/a.txt", "out.txt")+"]\n}\n"+
+		"task produce {\n inputs = [\"template.txt\"]\n outputs = [\"gen/deep/a.txt\"]\n command = ["+helper("copy", "template.txt", "gen/deep/a.txt")+"]\n}\n")
+	var output bytes.Buffer
+	s := newWatchSession(watchOptions{file: filepath.Join(dir, "forge.build"), jobs: 2}, io.Discard, &output)
+	writeFile(t, dir, "template.txt", "first")
+	s.Step(time.Time{})
+	s.Step(time.Time{})
+	writeFile(t, dir, "template.txt", "second")
+	s.Step(time.Time{})
+	s.Step(time.Time{})
+	got, err := os.ReadFile(filepath.Join(dir, "out.txt"))
+	if err != nil || string(got) != "second" || strings.Count(output.String(), "forge: app done") != 2 {
+		t.Fatalf("output %q (%v), diagnostic %s", got, err, output.String())
+	}
+}
