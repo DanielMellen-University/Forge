@@ -174,3 +174,13 @@ Skipped tasks print `forge: <task> is up to date` instead of `forge: running <ta
 - The output cache will key stored outputs by the same input and command hashes, and can restore outputs that were deleted instead of rebuilding them.
 - Input patterns will expand to file lists before hashing, and the saved input set will then include every matched file.
 - The build report will use the reasons above to explain why each task ran or was skipped.
+
+## Parallel runs
+
+`forge build` runs independent tasks at the same time. The concurrency limit comes from `-j`/`--jobs`; zero means automatic, one task per CPU up to 8, and one means strictly sequential. A task becomes ready when every task it depends on has finished, whether it ran or was skipped as up to date. Among ready tasks, the one declared first in the build file starts first, so start order is deterministic even though finish order is not.
+
+One coordinator goroutine owns the ready queue, the set of tasks that ran, and the saved state. It checks whether a ready task is up to date, then either skips it or starts it in its own goroutine. Because the check happens only after dependencies finish, inputs produced by a dependency are hashed as the dependency left them. State is saved by the coordinator as each task finishes, so parallel tasks never write the state file at the same time.
+
+Progress lines and command output go through one locked writer, so a line from one task never interleaves with output from another inside a single write.
+
+When a task fails, no new task starts. Tasks already running are allowed to finish and are recorded if they succeed; their dependents and everything not yet started do not run. The build returns the first failure, and the list of tasks that ran is reported in dependency order, not finish order.
