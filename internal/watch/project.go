@@ -46,3 +46,12 @@ func readPlan(path, target string) (plan, error) {
 	}
 	return plan{file: f, dir: filepath.Dir(abs), source: string(src), target: target, order: order}, nil
 }
+
+// paths expands the inputs of just the tasks needed for the selected target.
+func (p plan) paths() ([]string, error) {
+	var inputs []buildfile.Value
+	for _, name := range p.order {
+		inputs = append(inputs, p.file.Task(name).Inputs...)
+	}
+	return buildfile.ExpandInputs(os.DirFS(p.dir), inputs)
+}

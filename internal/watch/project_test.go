@@ -40,3 +40,18 @@ func TestReadPlanReportsLocatedGraphErrors(t *testing.T) {
 		t.Fatalf("unlocated cycle error: %v", err)
 	}
 }
+
+func TestPathsFollowsTargetDependenciesAndExpandsGlobs(t *testing.T) {
+	dir := t.TempDir()
+	path := write(t, dir, "forge.build", "default a\ntask a {\n deps = [b]\n inputs = [\"src/**/*.go\", \"missing.txt\"]\n}\ntask b { inputs = [\"asset.txt\"] }\ntask unused { inputs = [\"irrelevant.txt\"] }\n")
+	write(t, dir, "src/root.go", "a")
+	write(t, dir, "src/deep/item.go", "b")
+	write(t, dir, "src/deep/item.txt", "not matched")
+	p, err := readPlan(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := p.paths(); err != nil || !slices.Equal(got, []string{"asset.txt", "missing.txt", "src/deep/item.go", "src/root.go"}) {
+		t.Fatalf("paths: %v, %v", got, err)
+	}
+}
