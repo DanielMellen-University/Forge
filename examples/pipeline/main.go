@@ -14,15 +14,23 @@ func main() {
 }
 
 func run(args []string) error {
-	if len(args) != 3 || args[0] != "collect" {
-		return fmt.Errorf("usage: pipeline collect <source directory> <report file>")
+	switch {
+	case len(args) == 3 && args[0] == "collect":
+		edition := os.Getenv("FORGE_DEMO_EDITION")
+		report, err := collect(os.DirFS(args[1]), edition)
+		if err != nil {
+			return err
+		}
+		return writeReport(args[2], report)
+	case len(args) == 4 && args[0] == "join":
+		report, err := join(args[1], args[2])
+		if err != nil {
+			return err
+		}
+		return writeReport(args[3], report)
+	default:
+		return fmt.Errorf("usage: pipeline collect <source> <out> | join <left> <right> <out>")
 	}
-	edition := os.Getenv("FORGE_DEMO_EDITION")
-	report, err := collect(os.DirFS(args[1]), edition)
-	if err != nil {
-		return err
-	}
-	return writeReport(args[2], report)
 }
 
 func writeReport(path, report string) error {
