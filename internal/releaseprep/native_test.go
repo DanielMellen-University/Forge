@@ -84,6 +84,32 @@ func TestNativeCandidateContainsTheTestedForgeBinary(t *testing.T) {
 	if !found {
 		t.Fatal("executable missing from candidate archive")
 	}
+	// An existing sidecar must survive a refused second package, and the
+	// tool must clean up only the archive it had just created.
+	blocked := t.TempDir()
+	blockedArchive := filepath.Join(blocked, filepath.Base(archive))
+	blockedChecksum := blockedArchive + ".sha256"
+	if err := os.WriteFile(blockedChecksum, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := WriteCandidate(blocked, target, payload); err == nil {
+		t.Fatal("packager replaced an existing checksum")
+	}
+	preserved, err := os.ReadFile(blockedChecksum)
+	if err != nil || string(preserved) != "keep" {
+		t.Fatalf("checksum changed: %q %v", preserved, err)
+	}
+	if _, err := os.Stat(blockedArchive); !os.IsNotExist(err) {
+		t.Fatalf("incomplete archive pair was left behind: %v", err)
+	}
+	wrong := Target{OS: "linux", Arch: "amd64"}
+	if target.OS == wrong.OS {
+		wrong.OS = "windows"
+	}
+	if err := VerifyExecutable(wrong, payload.Binary); err == nil {
+		t.Fatal("packager accepted the native binary under the other OS target")
+	}
+
 	check := exec.Command(unpacked, "version")
 	if output, err := check.CombinedOutput(); err != nil || string(output) != "forge "+version.Current+"\n" {
 		t.Fatalf("candidate version = %q, %v", output, err)
