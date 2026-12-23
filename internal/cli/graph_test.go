@@ -203,3 +203,19 @@ default app
 		}
 	}
 }
+
+func TestGraphTargetCanBeDrawnDespiteUnrelatedCycle(t *testing.T) {
+	dir := writeBuild(t, "default clean\ntask bad { deps = [bad] }\n"+
+		"task clean { deps = [gen] }\ntask gen {}\n")
+	for _, format := range []string{"text", "dot", "mermaid"} {
+		code, out, errb := run(t, dir, "graph", "--format", format)
+		if code != ExitError || out != "" || !strings.Contains(errb, "dependency cycle: bad -> bad") {
+			t.Fatalf("full %s code=%d stdout=%q stderr=%q", format, code, out, errb)
+		}
+		code, out, errb = run(t, dir, "graph", "clean", "--format", format)
+		if code != ExitOK || errb != "" || strings.Contains(out, "bad") ||
+			!strings.Contains(out, "clean (default, target)") || !strings.Contains(out, "gen") {
+			t.Fatalf("scoped %s code=%d stdout=%q stderr=%q", format, code, out, errb)
+		}
+	}
+}
