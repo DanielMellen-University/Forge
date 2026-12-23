@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/DanielMellen-University/Forge/internal/buildfile"
 	"github.com/DanielMellen-University/Forge/internal/cache"
@@ -14,10 +15,11 @@ import (
 
 // taskResult is the outcome of one task that ran in a goroutine.
 type taskResult struct {
-	name   string
-	reason string
-	after  state.TaskState
-	err    error
+	name       string
+	reason     string
+	durationMs int64
+	after      state.TaskState
+	err        error
 }
 
 // Build runs target and the tasks it needs, skipping tasks that are up
@@ -157,13 +159,15 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 			fmt.Fprintf(r.stderr(), "forge: running %s\n", name)
 			running++
 			go func(name string, t *buildfile.Task, before state.TaskState, key, reason string) {
+				start := time.Now()
+				elapsed := func() int64 { return time.Since(start).Milliseconds() }
 				if err := r.Task(t); err != nil {
-					results <- taskResult{name: name, reason: reason, err: err}
+					results <- taskResult{name: name, reason: reason, durationMs: elapsed(), err: err}
 					return
 				}
 				after, err := state.Snapshot(r.Dir, t)
 				if err != nil {
-					results <- taskResult{name: name, reason: reason, err: fmt.Errorf("task %q: %w", name, err)}
+					results <- taskResult{name: name, reason: reason, durationMs: elapsed(), err: fmt.Errorf("task %q: %w", name, err)}
 					return
 				}
 				// Inputs are recorded as they were before the run,
@@ -174,7 +178,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 						fmt.Fprintf(r.stderr(), "forge: cannot store %s in cache: %v\n", name, err)
 					}
 				}
-				results <- taskResult{name: name, reason: reason, after: after}
+				results <- taskResult{name: name, reason: reason, durationMs: elapsed(), after: after}
 			}(name, t, before, key, reason)
 		}
 		if running == 0 {
@@ -186,12 +190,14 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 			if failed == nil {
 				failed = res.err
 			}
-			record(failedEntry(res.name, res.reason, res.err))
+			e := failedEntry(res.name, res.reason, res.err)
+			e.DurationMs = res.durationMs
+			record(e)
 			done++
 			continue
 		}
 		ran[res.name] = true
-		record(TaskReport{Task: res.name, Status: StatusRan, Reason: res.reason})
+		record(TaskReport{Task: res.name, Status: StatusRan, Reason: res.reason, DurationMs: res.durationMs})
 		st.Tasks[res.name] = res.after
 		if err := st.Save(r.Dir); err != nil {
 			fmt.Fprintf(r.stderr(), "forge: cannot save build state: %v\n", err)
