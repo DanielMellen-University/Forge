@@ -24,9 +24,17 @@ type Drawing struct {
 	Nodes []DrawingNode
 }
 
-// Draw projects tasks in name order without modifying the original graph.
-func (g *Graph) Draw() Drawing {
-	names := g.Tasks()
+// Draw validates the whole graph before projecting nodes in name order.
+// It uses Order for cycle diagnostics, not the display's sorted order.
+func (g *Graph) Draw() (Drawing, error) {
+	order, err := g.Order()
+	if err != nil {
+		return Drawing{}, err
+	}
+	return g.draw(order), nil
+}
+
+func (g *Graph) draw(names []string) Drawing {
 	slices.Sort(names)
 	var result Drawing
 	for _, name := range names {
