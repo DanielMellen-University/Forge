@@ -31,6 +31,13 @@ type taskResult struct {
 // When a task fails, no new task starts, tasks already running are
 // allowed to finish, and the first failure is returned.
 func (r *Runner) Build(f *buildfile.File, target string) ([]string, error) {
+	r.lastReport = &Report{Target: target, Tasks: []TaskReport{}}
+	// Library callers may supply an unresolved file for an ordinary build.
+	selected, err := f.SelectProfile("")
+	if err != nil {
+		return nil, err
+	}
+	f = selected
 	g := graph.Build(f)
 	order, err := g.Needed(target)
 	if err != nil {
@@ -44,7 +51,11 @@ func (r *Runner) Build(f *buildfile.File, target string) ([]string, error) {
 	}
 	environments := make(map[string][]string, len(order))
 	for _, name := range order {
-		env, err := buildfile.ResolveEnvironment(f.Task(name), settings)
+		task := f.Task(name)
+		if err := f.CheckProfileTaskOutputs(task); err != nil {
+			return nil, err
+		}
+		env, err := buildfile.ResolveEnvironment(task, settings)
 		if err != nil {
 			r.lastReport = &Report{Target: target, Tasks: []TaskReport{}}
 			return nil, err
@@ -63,7 +74,8 @@ func (r *Runner) Build(f *buildfile.File, target string) ([]string, error) {
 }
 
 func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order []string, environments map[string][]string) ([]string, error) {
-	st, warn := state.Load(r.Dir)
+	profile, outputRoot := f.ProfileName(), f.ProfileOutputRoot()
+	st, warn := state.LoadProfile(r.Dir, profile)
 	if warn != "" {
 		fmt.Fprintf(r.stderr(), "forge: %s\n", warn)
 	}
@@ -123,7 +135,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 			name := ready[best]
 			ready = append(ready[:best], ready[best+1:]...)
 			t := f.Task(name)
-			before, err := state.SnapshotWithEnvironment(r.Dir, t, environments[name])
+			before, err := state.SnapshotWithScope(r.Dir, t, environments[name], outputRoot)
 			if err != nil {
 				failed = fmt.Errorf("task %q: %w", name, err)
 				record(failedEntry(name, "", failed))
@@ -133,7 +145,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 			if s, ok := st.Tasks[name]; ok {
 				saved = &s
 			}
-			key := r.cacheKey(t, before)
+			key := r.cacheKey(t, before, profile)
 			reason := state.Check(saved, before, upstreamRan(g, name, ran))
 			if reason == "" {
 				// Backfill the cache for outputs that are already
@@ -154,7 +166,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 					fmt.Fprintf(r.stderr(), "forge: cannot restore %s from cache: %v\n", name, err)
 				} else if restored {
 					fmt.Fprintf(r.stderr(), "forge: %s restored from cache\n", name)
-					after, err := state.SnapshotWithEnvironment(r.Dir, t, environments[name])
+					after, err := state.SnapshotWithScope(r.Dir, t, environments[name], outputRoot)
 					if err != nil {
 						failed = fmt.Errorf("task %q: %w", name, err)
 						record(failedEntry(name, reason, failed))
@@ -162,7 +174,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 					}
 					after.Inputs = before.Inputs
 					st.Tasks[name] = after
-					if err := st.Save(r.Dir); err != nil {
+					if err := st.SaveProfile(r.Dir, profile); err != nil {
 						fmt.Fprintf(r.stderr(), "forge: cannot save build state: %v\n", err)
 					}
 					record(TaskReport{Task: name, Status: StatusRestored, Reason: reason})
@@ -179,7 +191,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 					results <- taskResult{name: name, reason: reason, durationMs: elapsed(), err: err}
 					return
 				}
-				after, err := state.SnapshotWithEnvironment(r.Dir, t, environments[name])
+				after, err := state.SnapshotWithScope(r.Dir, t, environments[name], outputRoot)
 				if err != nil {
 					results <- taskResult{name: name, reason: reason, durationMs: elapsed(), err: fmt.Errorf("task %q: %w", name, err)}
 					return
@@ -213,7 +225,7 @@ func (r *Runner) build(f *buildfile.File, g *graph.Graph, target string, order [
 		ran[res.name] = true
 		record(TaskReport{Task: res.name, Status: StatusRan, Reason: res.reason, DurationMs: res.durationMs})
 		st.Tasks[res.name] = res.after
-		if err := st.Save(r.Dir); err != nil {
+		if err := st.SaveProfile(r.Dir, profile); err != nil {
 			fmt.Fprintf(r.stderr(), "forge: cannot save build state: %v\n", err)
 		}
 		finish(res.name)
@@ -249,9 +261,12 @@ func outputPaths(t *buildfile.Task) []string {
 
 // cacheKey returns the output cache key for t, or "" when the cache is
 // off or the task has no outputs to store.
-func (r *Runner) cacheKey(t *buildfile.Task, before state.TaskState) string {
+func (r *Runner) cacheKey(t *buildfile.Task, before state.TaskState, profile string) string {
 	if r.NoCache || len(t.Outputs) == 0 {
 		return ""
+	}
+	if profile != "" {
+		return cache.Key(t.Name, before, outputPaths(t), "forge-profile-v1", profile)
 	}
 	return cache.Key(t.Name, before, outputPaths(t))
 }
