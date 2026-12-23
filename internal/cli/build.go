@@ -17,9 +17,14 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	jobs := fs.Int("j", 0, "most tasks to run at once, 0 for automatic")
 	fs.IntVar(jobs, "jobs", 0, "most tasks to run at once, 0 for automatic")
 	noCache := fs.Bool("no-cache", false, "do not read or write the output cache")
-	rest, done, code := parseFlagsAnywhere(fs, args, stderr, "j", "jobs")
+	report := fs.String("report", "text", "build report format: text, json, or none")
+	rest, done, code := parseFlagsAnywhere(fs, args, stderr, "j", "jobs", "report")
 	if done {
 		return code
+	}
+	if *report != "text" && *report != "json" && *report != "none" {
+		fmt.Fprintf(stderr, "forge build: --report must be text, json, or none, got %q\n", *report)
+		return ExitUsage
 	}
 	if *jobs < 0 {
 		fmt.Fprintf(stderr, "forge build: -j must be 0 or more, got %d\n", *jobs)
