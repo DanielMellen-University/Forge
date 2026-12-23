@@ -3,6 +3,7 @@ package buildfile
 import (
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func TestParseProfileDefaultSelections(t *testing.T) {
@@ -208,5 +209,24 @@ func TestProfileOutputDeclarationPolicy(t *testing.T) {
 	base, err := file.SelectProfile("")
 	if err != nil || base.CheckProfileTaskOutputs(base.Task("app")) != nil {
 		t.Fatalf("ordinary output should remain usable: %v", err)
+	}
+}
+
+func TestProfileGlobsAvoidOtherArtifactTrees(t *testing.T) {
+	fsys := fstest.MapFS{
+		"a.go":                    &fstest.MapFile{Data: []byte("source")},
+		"forge-out/debug/my.go":   &fstest.MapFile{Data: []byte("debug")},
+		"forge-out/release/my.go": &fstest.MapFile{Data: []byte("release")},
+	}
+	got, err := ExpandProfileInputs(fsys, []Value{{Text: "**/*.go"}, {Text: "forge-out/debug/*.go"}}, "forge-out/debug")
+	if err != nil || strings.Join(got, ",") != "a.go,forge-out/debug/my.go" {
+		t.Fatalf("scoped paths = %v, %v", got, err)
+	}
+	if _, err := ExpandProfileInputs(fsys, []Value{{Text: "forge-out/release/*.go"}}, "forge-out/debug"); err == nil {
+		t.Fatal("read a foreign profile's artifact path")
+	}
+	ordinary, err := ExpandInputs(fsys, []Value{{Text: "**/*.go"}})
+	if err != nil || len(ordinary) != 3 {
+		t.Fatalf("changed pre-profile glob behavior: %v, %v", ordinary, err)
 	}
 }
