@@ -189,14 +189,13 @@ The consequences for special cases:
 - A declared output that the task does not create is missing after every run, so the task runs every time.
 - A dependency that was skipped does not make a task run. Adding a new `deps` entry therefore rebuilds the task only if the new dependency runs.
 
-Skipped tasks print `forge: <task> is up to date` instead of `forge: running <task>`. The reason for each decision is computed but not printed yet; the build report will show it.
+Skipped tasks print `forge: <task> is up to date` instead of `forge: running <task>`. The reason for each decision is shown in the build report; see the build report section.
 
 ### Later items
 
 - Parallel runs check and run independent tasks at the same time, up to a concurrency limit. One coordinator goroutine owns the state file and the ready queue; task goroutines only run commands. See the parallel runs section.
 - The output cache keys stored outputs by the same input and command hashes, and restores outputs that were deleted instead of rebuilding them. See the output cache section.
 - Input patterns expand to file lists before hashing, and the saved input set includes every matched file.
-- The build report will use the reasons above to explain why each task ran or was skipped.
 
 ## Parallel runs
 
@@ -215,6 +214,29 @@ After a task runs successfully, forge copies its declared outputs into `.forge/c
 On a build, a task that is not up to date first tries the cache. A hit restores each output through a temporary file in its own folder, records the task in the state file, and counts as up to date for dependents, so deleting an output and rebuilding does not rerun the tasks downstream of it. A miss, including a damaged entry or stored contents that no longer match their hash, runs the task as usual. A task whose outputs are already on disk backfills a missing cache entry while it is skipped, so clearing the cache does not force a rerun to refill it.
 
 Tasks with no outputs are never cached, and a task that does not create a declared output stores nothing. The cache assumes declared outputs capture everything a task produces. `--no-cache` turns both reading and writing off for one build. `forge cache` reports the entry count and size, and `forge cache clear` removes every entry.
+## Build report
+
+Every build records a report of the tasks it needed, in dependency order. The runner exposes it as `LastReport` after `Build` returns, on success and on failure alike, and the CLI prints it after the build. Each entry has a status and a reason:
+
+- `ran`: the task ran. The reason is the rebuild reason from the skip and rebuild rules above, such as `input changed: src/main.go` or `dependency rebuilt: generate`. The entry carries how long the task ran, in milliseconds.
+- `restored`: the task was out of date but its outputs came from the cache. The reason is the rebuild reason, such as `output missing: bin/app`.
+- `skipped`: the task was up to date. The reason is `up to date`.
+- `failed`: the task failed. The entry names the failing command, its exit status when the command started and exited nonzero, and the error message. A failure before any command runs, such as an unreadable input, carries the error and no command.
+- `not-run`: the task never started because the build stopped after a failure. The reason names the dependency that failed or did not run, or says the build stopped after a failure elsewhere.
+
+A summary counts each outcome. When the needed tasks contain a cycle, nothing runs and the report has no task entries.
+
+`forge build --report` chooses the printed form. The default, `text`, prints one line per task plus the summary to standard error, after the progress lines and before the `done` or error line:
+
+```
+build report for app:
+  gen: ran (input changed: version.txt)
+  app: skipped (up to date)
+summary: 1 ran, 0 restored, 1 skipped, 0 failed, 0 not-run
+```
+
+`--report=json` prints the report as indented JSON to standard output instead: `target`, `tasks` (each with `task`, `status`, `reason`, and `durationMs`, plus `command`, `exitStatus`, and `error` when a task failed), and `summary`. Command output still goes to standard output, so clean JSON needs quiet task commands. `--report=none` prints no report. Any other value is a usage error. Watch mode builds do not print a report; their progress lines are unchanged.
+
 ## Watch mode
 
 Watch is a serial polling coordinator around the regular incremental
