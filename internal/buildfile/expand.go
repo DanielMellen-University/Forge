@@ -13,13 +13,14 @@ import (
 // Literal inputs remain in the set, even when they do not exist.
 func ExpandInputs(fsys fs.FS, inputs []Value) ([]string, error) {
 	seen := make(map[string]bool, len(inputs))
+	dirs := map[string][]fs.DirEntry{}
 	for _, input := range inputs {
 		cleaned := CleanPath(input.Text)
 		if !IsInputPattern(cleaned) {
 			seen[cleaned] = true
 			continue
 		}
-		walk := expansion{fsys: fsys, parts: strings.Split(cleaned, "/"), matches: seen, visited: map[visit]bool{}}
+		walk := expansion{fsys: fsys, parts: strings.Split(cleaned, "/"), matches: seen, dirs: dirs, visited: map[visit]bool{}}
 		if err := walk.expand(".", 0); err != nil {
 			return nil, errorf(input.Pos, "cannot expand input pattern %q: %v", input.Text, err)
 		}
@@ -41,6 +42,7 @@ type expansion struct {
 	fsys    fs.FS
 	parts   []string
 	matches map[string]bool
+	dirs    map[string][]fs.DirEntry
 	visited map[visit]bool
 }
 
@@ -58,12 +60,16 @@ func (e *expansion) expand(dir string, index int) error {
 			return err
 		}
 	}
-	entries, err := fs.ReadDir(e.fsys, dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("read %q: %w", dir, err)
+	entries, ok := e.dirs[dir]
+	if !ok {
+		var err error
+		entries, err = fs.ReadDir(e.fsys, dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			entries = nil
+		} else if err != nil {
+			return fmt.Errorf("read %q: %w", dir, err)
+		}
+		e.dirs[dir] = entries
 	}
 	for _, entry := range entries {
 		if part != "**" && !matchSegment(part, entry.Name()) {

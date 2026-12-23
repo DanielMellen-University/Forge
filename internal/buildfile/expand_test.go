@@ -1,6 +1,7 @@
 package buildfile
 
 import (
+	"io/fs"
 	"slices"
 	"testing"
 	"testing/fstest"
@@ -83,5 +84,30 @@ func TestExpandOverlappingRecursivePaths(t *testing.T) {
 	want := []string{"src/one/two/three/y.go", "src/x.go"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+type countedDirs struct {
+	fstest.MapFS
+	reads map[string]int
+}
+
+func (f countedDirs) ReadDir(dir string) ([]fs.DirEntry, error) {
+	f.reads[dir]++
+	return f.MapFS.ReadDir(dir)
+}
+
+func TestExpandSharesDirectoryListingsAcrossPatterns(t *testing.T) {
+	f := countedDirs{
+		MapFS: fstest.MapFS{"src/a.go": {}, "src/b.txt": {}, "outside/c.go": {}},
+		reads: map[string]int{},
+	}
+	got, err := ExpandInputs(f, []Value{{Text: "src/**/*.go"}, {Text: "src/*.txt"}})
+	want := []string{"src/a.go", "src/b.txt"}
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("inputs %v, err %v, want %v", got, err, want)
+	}
+	if f.reads["."] != 1 || f.reads["src"] != 1 || len(f.reads) != 2 {
+		t.Errorf("unexpected directory reads: %+v", f.reads)
 	}
 }
