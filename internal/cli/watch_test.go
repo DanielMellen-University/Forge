@@ -61,3 +61,25 @@ func TestWatchBuildsChangedDependenciesAndSkipsUnrelatedTasks(t *testing.T) {
 		t.Fatalf("rebuild log %q; forge output %s", got, output.String())
 	}
 }
+
+func TestWatchDebouncesRealFileSaveWithoutSleeping(t *testing.T) {
+	dir := writeBuild(t, "default app\ntask app {\n inputs = [\"a.txt\"]\n command = ["+helper("append", "log.txt", "app")+"]\n}\n")
+	var output bytes.Buffer
+	s := newWatchSession(watchOptions{file: filepath.Join(dir, "forge.build"), quiet: 100 * time.Millisecond}, io.Discard, &output)
+	start := time.Unix(123, 0)
+	writeFile(t, dir, "a.txt", "one")
+	s.Step(start)
+	writeFile(t, dir, "a.txt", "partially written")
+	s.Step(start.Add(10 * time.Millisecond))
+	writeFile(t, dir, "a.txt", "two")
+	s.Step(start.Add(30 * time.Millisecond))
+	s.Step(start.Add(129 * time.Millisecond))
+	if got := readLog(t, dir); got != "app\n" {
+		t.Fatalf("debounce rebuilt early: %q", got)
+	}
+	s.Step(start.Add(130 * time.Millisecond))
+	s.Step(start.Add(time.Second))
+	if got := readLog(t, dir); got != "app\napp\n" {
+		t.Fatalf("expected one rebuild after the save, got %q; %v", got, &output)
+	}
+}
