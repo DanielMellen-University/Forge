@@ -11,7 +11,7 @@ func TestWriteBinaryZIPIsRepeatableAndPreservesExecutableMode(t *testing.T) {
 	const binary = "synthetic fixture bytes"
 	var first, second bytes.Buffer
 	target := Target{"linux", "amd64"}
-	payload := Payload{Binary: []byte(binary), Readme: []byte("readme"), License: []byte("license"), Changelog: []byte("changes")}
+	payload := Payload{Binary: []byte(binary), Readme: []byte("readme"), License: []byte("license"), Changelog: []byte("changes"), Reference: []byte("reference")}
 	for _, out := range []*bytes.Buffer{&first, &second} {
 		if err := WriteZIP(out, target, payload); err != nil {
 			t.Fatal(err)
@@ -24,16 +24,16 @@ func TestWriteBinaryZIPIsRepeatableAndPreservesExecutableMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(archive.File) != 4 {
+	if len(archive.File) != 5 {
 		t.Fatalf("unexpected entries: %d", len(archive.File))
 	}
-	for i, name := range []string{"CHANGELOG.md", "LICENSE", "README.md"} {
+	for i, name := range []string{"CHANGELOG.md", "LICENSE", "README.md", "docs/REFERENCE.md"} {
 		entry := archive.File[i]
 		if entry.Name != name || entry.Mode().Perm() != 0o644 || !entry.Modified.Equal(archiveEpoch) {
 			t.Fatalf("unexpected document metadata: %s, %v, %v", entry.Name, entry.Mode(), entry.Modified)
 		}
 	}
-	file := archive.File[3]
+	file := archive.File[4]
 	if file.Name != "forge" || file.Mode().Perm() != 0o755 || !file.Modified.Equal(archiveEpoch) {
 		t.Fatalf("archive metadata = %q %v %v", file.Name, file.Mode(), file.Modified)
 	}

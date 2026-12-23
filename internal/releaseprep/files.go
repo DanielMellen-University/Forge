@@ -61,8 +61,9 @@ func Load(root, binaryPath string, target Target) (Payload, error) {
 		data *[]byte
 	}{
 		{"README.md", &payload.Readme}, {"LICENSE", &payload.License}, {"CHANGELOG.md", &payload.Changelog},
+		{"docs/REFERENCE.md", &payload.Reference},
 	} {
-		*doc.data, err = readRegular(filepath.Join(root, doc.name), maxDocument)
+		*doc.data, err = readRegular(filepath.Join(root, filepath.FromSlash(doc.name)), maxDocument)
 		if err != nil {
 			return Payload{}, err
 		}

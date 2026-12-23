@@ -12,7 +12,7 @@ var archiveEpoch = time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC)
 
 // Payload contains the binary and the documents required for an offline install.
 type Payload struct {
-	Binary, Readme, License, Changelog []byte
+	Binary, Readme, License, Changelog, Reference []byte
 }
 
 // WriteZIP serializes the target's binary and documents in fixed order
@@ -30,6 +30,7 @@ func WriteZIP(out io.Writer, target Target, payload Payload) error {
 		{"CHANGELOG.md", payload.Changelog, 0o644},
 		{"LICENSE", payload.License, 0o644},
 		{"README.md", payload.Readme, 0o644},
+		{"docs/REFERENCE.md", payload.Reference, 0o644},
 		{name, payload.Binary, 0o755},
 	}
 	for _, entry := range entries {
