@@ -81,6 +81,7 @@ Dependencies between tasks come from `deps` and from an input of one task matchi
 - `internal/graph`: dependency graph, run order, and cycle reporting.
 - `internal/run`: runs task commands and decides which tasks are up to date.
 - `internal/state`: file and command hashes, and the saved build state in `.forge/state.json`.
+- `internal/cache`: the output cache in `.forge/cache`, keyed by command and input contents.
 
 ## Dependency graph
 
