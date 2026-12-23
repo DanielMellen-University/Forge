@@ -96,3 +96,18 @@ func TestParallelSkipsUpToDate(t *testing.T) {
 		}
 	}
 }
+
+func TestEffectiveJobs(t *testing.T) {
+	if got := (&Runner{Jobs: 3}).effectiveJobs(); got != 3 {
+		t.Fatalf("jobs 3 gave %d", got)
+	}
+	if got := (&Runner{Jobs: 1}).effectiveJobs(); got != 1 {
+		t.Fatalf("jobs 1 gave %d", got)
+	}
+	for _, jobs := range []int{0, -2} {
+		got := (&Runner{Jobs: jobs}).effectiveJobs()
+		if got < 1 || got > maxAutoJobs {
+			t.Fatalf("jobs %d gave %d, want 1..%d", jobs, got, maxAutoJobs)
+		}
+	}
+}
