@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -81,5 +82,26 @@ func TestWatchDebouncesRealFileSaveWithoutSleeping(t *testing.T) {
 	s.Step(start.Add(time.Second))
 	if got := readLog(t, dir); got != "app\napp\n" {
 		t.Fatalf("expected one rebuild after the save, got %q; %v", got, &output)
+	}
+}
+
+func TestWatchHandlesGlobAdditionsAndRemovals(t *testing.T) {
+	dir := writeBuild(t, "default app\ntask app {\n inputs = [\"src/**/*.go\"]\n command = ["+helper("append", "log.txt", "app")+"]\n}\n")
+	var output bytes.Buffer
+	s := newWatchSession(watchOptions{file: filepath.Join(dir, "forge.build")}, io.Discard, &output)
+	s.Step(time.Time{})
+	writeFile(t, dir, "src/skip.txt", "non-matching")
+	s.Step(time.Time{})
+	if got := readLog(t, dir); got != "app\n" {
+		t.Fatalf("nonmatching file triggered build: %q", got)
+	}
+	writeFile(t, dir, "src/deep/match.go", "matched")
+	s.Step(time.Time{})
+	if err := os.Remove(filepath.Join(dir, "src", "deep", "match.go")); err != nil {
+		t.Fatal(err)
+	}
+	s.Step(time.Time{})
+	if got := readLog(t, dir); got != "app\napp\napp\n" {
+		t.Fatalf("expected rebuild after addition and removal, got %q; forge output %s", got, output.String())
 	}
 }
