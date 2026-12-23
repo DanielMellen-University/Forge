@@ -24,6 +24,7 @@ Commands:
   check      Check the build file for errors
   list       List the tasks in the build file
   order      Show the order tasks would run in
+  cache      Show or clear the output cache
   version    Show the forge version
 `
 
@@ -44,6 +45,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runBuild(args[1:], stdout, stderr)
 	case "check":
 		return runCheck(args[1:], stdout, stderr)
+	case "cache":
+		return runCache(args[1:], stdout, stderr)
 	case "order":
 		return runOrder(args[1:], stdout, stderr)
 	case "list":
