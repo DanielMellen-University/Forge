@@ -33,3 +33,17 @@ func TestWatchWaitsForQuietPeriod(t *testing.T) {
 		t.Fatal("stable change ran twice")
 	}
 }
+
+func TestBurstRestartsQuietPeriodAndReversionCancels(t *testing.T) {
+	start := time.Unix(12, 0)
+	g := gate{quiet: 200 * time.Millisecond}
+	at := func(ms int, value string) bool {
+		return g.accept(start.Add(time.Duration(ms)*time.Millisecond), Snapshot{Inputs: map[string]string{"in": value}})
+	}
+	if !at(0, "start") || at(100, "temporary") || at(250, "start") {
+		t.Fatal("transient save should disappear on reversion")
+	}
+	if at(300, "file is being written") || at(450, "saved") || at(649, "saved") || !at(650, "saved") {
+		t.Fatal("quiet period must restart on each different snapshot")
+	}
+}

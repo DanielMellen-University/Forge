@@ -27,9 +27,10 @@ type gate struct {
 func (g *gate) accept(now time.Time, s Snapshot) bool {
 	if g.last != nil {
 		if g.last.equal(s) {
+			g.pending = nil
 			return false
 		}
-		if g.pending == nil {
+		if g.pending == nil || !g.pending.equal(s) {
 			g.pending = &s
 			g.since = now
 		}
