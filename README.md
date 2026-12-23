@@ -246,6 +246,14 @@ state or cache metadata, but tasks can print them or write them into
 cacheable outputs. Do not put secrets in committed build files, shell
 history, or generated artifacts.
 
+Try the runnable [settings example](examples/settings):
+
+```sh
+forge build -f examples/settings/forge.build --set greeting=Hello
+```
+
+This writes `Hello, Forge!` to `examples/settings/bin/message.txt`.
+
 ### Input file patterns
 
 Quote file patterns in `inputs`: `inputs = ["src/*.go", "assets/**/*.json"]`.
