@@ -17,3 +17,15 @@ func TestDrawingTextShowsIsolatedTasksAndDependencies(t *testing.T) {
 		t.Fatalf("empty text = %q", got)
 	}
 }
+
+func TestDrawingTextExplainsKindsAndQuotesControls(t *testing.T) {
+	d := Drawing{Nodes: []DrawingNode{
+		{Name: "app", Default: true, Target: true, Prerequisites: []DrawingLink{
+			{Dependency: "gén"}, {Dependency: "other\x1b[2J", Inferred: true},
+		}},
+	}}
+	want := "app (default, target)\n  depends on gén\n  depends on \"other\\x1b[2J\" (inferred)\n"
+	if got := d.Text(); got != want {
+		t.Fatalf("text = %q, want %q", got, want)
+	}
+}
