@@ -40,3 +40,24 @@ func ResolveSettings(f *File, overrides map[string]string) (map[string]string, e
 	}
 	return values, nil
 }
+
+// ResolveEnvironment returns only the explicit KEY=VALUE assignments
+// for task, not the inherited environment. It leaves the AST and the
+// settings map unmodified, so independent tasks can share them.
+func ResolveEnvironment(task *Task, settings map[string]string) ([]string, error) {
+	var env []string
+	for _, binding := range task.Env {
+		value := binding.Value.Text
+		if binding.Setting != nil {
+			ref := *binding.Setting
+			if supplied, found := settings[ref.Text]; found {
+				value = supplied
+			} else if binding.Value.Pos.Line == 0 {
+				return nil, errorf(ref.Pos, "setting %q is not available", ref.Text)
+			}
+		}
+		env = append(env, binding.Name.Text+"="+value)
+	}
+	slices.Sort(env)
+	return env, nil
+}
