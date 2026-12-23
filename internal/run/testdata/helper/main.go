@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 )
 
 func main() {
@@ -41,6 +43,33 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(4)
 		}
+	case "touch":
+		if err := os.MkdirAll(filepath.Dir(args[1]), 0o755); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(4)
+		}
+		if err := os.WriteFile(args[1], []byte("done\n"), 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(4)
+		}
+	case "waitfor":
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			if _, err := os.Stat(args[1]); err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				fmt.Fprintln(os.Stderr, "timed out waiting for", args[1])
+				os.Exit(5)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	case "sleep":
+		ms, err := strconv.Atoi(args[1])
+		if err != nil {
+			os.Exit(2)
+		}
+		time.Sleep(time.Duration(ms) * time.Millisecond)
 	case "fail":
 		fmt.Fprintln(os.Stderr, "helper failed")
 		os.Exit(3)
