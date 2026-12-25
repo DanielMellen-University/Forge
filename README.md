@@ -323,6 +323,16 @@ task hello {
 - `inputs` and `outputs` are paths relative to the build file, written with `/` on every platform.
 - `command` is a program and its arguments. Repeat it to run several commands in order.
 
+| Field | Meaning |
+| --- | --- |
+| `deps` | Tasks that must finish first. |
+| `inputs` | Files the task reads. Patterns are allowed. A matching output from another task also makes that task a dependency. |
+| `outputs` | Files the task owns and produces. Each output has one producer. |
+| `command` | A program and its arguments, run from the build file folder. Repeat for several commands. |
+| `env` | A value for the task's child environment, either literal or bound to a setting. |
+
+A task with no `command` is allowed. It just groups its dependencies, which is handy for a single `all` or `ci` target.
+
 
 ### Environment and settings
 
