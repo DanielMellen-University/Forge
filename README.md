@@ -409,6 +409,22 @@ flowchart TD
 
 A build goes through the same stages every time. The build file is parsed and checked, the dependency graph decides which tasks are needed and in what order, and the runner compares content hashes against the saved state before it runs anything. Watch mode is a polling loop around that same runner, not a second build engine.
 
+### Packages
+
+| Package | Job |
+| --- | --- |
+| `cmd/forge` | Program entry point. Hands the arguments to the CLI and exits with its code. |
+| `internal/cli` | Command parsing, the commands themselves, and exit codes. |
+| `internal/buildfile` | Lexer, parser, validation, path and pattern rules, settings, and profiles. |
+| `internal/graph` | Dependency graph, deterministic run order, cycle reports, and graph drawing. |
+| `internal/run` | Runs needed tasks in parallel and decides what is up to date. |
+| `internal/state` | Content hashes and the saved build state in `.forge/state.json`. |
+| `internal/cache` | Stores and restores task outputs under `.forge/cache`. |
+| `internal/watch` | Polls inputs and the build file, then rebuilds through the runner. |
+| `internal/releaseprep` | Builds and checks local release candidate archives. |
+| `cmd/forgepack` | Command line front end for the release packager. |
+| `internal/version` | The version string embedded in the binary. |
+
 ## Development
 
 ```sh
