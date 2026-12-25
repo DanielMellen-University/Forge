@@ -435,6 +435,18 @@ A build goes through the same stages every time. The build file is parsed and ch
 6. Independent tasks run at the same time, up to the `-j` limit. If one fails, no new task starts.
 7. Forge records each successful task, then prints the build report.
 
+## Examples
+
+Three runnable examples ship in the repo:
+
+| Example | Shows | Try it |
+| --- | --- | --- |
+| [examples/hello](examples/hello) | A generate step feeding a compile step, plus a test task | `./bin/forge build -f examples/hello/forge.build` |
+| [examples/pipeline](examples/pipeline) | Parallel tasks, input patterns, profiles, cache restore, and watch mode | See [examples/pipeline/README.md](examples/pipeline/README.md) |
+| [examples/settings](examples/settings) | Settings passed into a task environment, with a `--set` override | `./bin/forge build -f examples/settings/forge.build --set greeting=Hello` |
+
+The pipeline example writes into its own folder, so copy it somewhere scratch before editing its sample files.
+
 ## Development
 
 ```sh
