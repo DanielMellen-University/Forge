@@ -17,15 +17,38 @@ Building the hello example, running it, building again, and printing the depende
 
 This is real output from a clean checkout. The text is in [docs/demo-transcript.txt](docs/demo-transcript.txt), and [docs/make-demo.py](docs/make-demo.py) renders it into the image above.
 
-## Install
+## Quick start
 
-Forge needs Go 1.24 or newer.
+Forge needs Go 1.24 or newer. Clone the repo and build it:
 
 ```sh
 git clone https://github.com/DanielMellen-University/Forge.git
 cd Forge
 go build -o bin/forge ./cmd/forge
+./bin/forge version
 ```
+
+```
+forge 1.0.0
+```
+
+Now check and build the hello example that ships in the repo:
+
+```sh
+./bin/forge check -f examples/hello/forge.build
+./bin/forge build -f examples/hello/forge.build
+./examples/hello/bin/hello
+```
+
+The check prints `examples/hello/forge.build: ok, 3 tasks`. The build runs a `generate` task, then compiles the program, and prints a short report of what ran. The program prints `hello from forge 0.1.0`.
+
+Run the build a second time and both tasks are skipped, because nothing they read has changed:
+
+```sh
+./bin/forge build -f examples/hello/forge.build
+```
+
+On Windows, build `bin/forge.exe` instead and run the example as `.\examples\hello\bin\hello.exe`. To use Forge in your own project, copy the `forge` binary somewhere on your `PATH` and write a `forge.build` file in your project folder.
 
 ## Usage
 
