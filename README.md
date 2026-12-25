@@ -387,7 +387,12 @@ reruns the task. A pattern can also depend on another task's declared
 output, even before that file exists.
 
 
-The source checkout includes the [hello example](https://github.com/DanielMellen-University/Forge/tree/main/examples/hello), the [pipeline example](https://github.com/DanielMellen-University/Forge/tree/main/examples/pipeline) for parallel tasks, cache, patterns, watch and profiles, and [design notes](https://github.com/DanielMellen-University/Forge/blob/main/DESIGN.md). See the [changelog](CHANGELOG.md) for version history.
+## Documentation
+
+- [docs/README.md](docs/README.md) indexes the rest of the documentation.
+- [docs/REFERENCE.md](docs/REFERENCE.md) covers every command, option, and build-file declaration.
+- [DESIGN.md](DESIGN.md) explains the graph, incremental, cache, profile, and watch rules in detail.
+- [CHANGELOG.md](CHANGELOG.md) lists what each version contains.
 
 ## Architecture
 
