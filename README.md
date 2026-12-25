@@ -429,13 +429,6 @@ output, even before that file exists.
 | `src/main.go` | That one file, literally |
 
 
-## Documentation
-
-- [docs/README.md](docs/README.md) indexes the rest of the documentation.
-- [docs/REFERENCE.md](docs/REFERENCE.md) covers every command, option, and build-file declaration.
-- [DESIGN.md](DESIGN.md) explains the graph, incremental, cache, profile, and watch rules in detail.
-- [CHANGELOG.md](CHANGELOG.md) lists what each version contains.
-
 ## Architecture
 
 ```mermaid
@@ -520,6 +513,13 @@ Yes. Forge itself is written in Go, but a task command can be any program: a com
 
 **Where does Forge keep its files?**
 In `.forge/` next to the build file: `state.json` for the incremental record and `cache/` for stored outputs. Nothing is written outside the project folder.
+
+## Documentation
+
+- [docs/README.md](docs/README.md) indexes the rest of the documentation.
+- [docs/REFERENCE.md](docs/REFERENCE.md) covers every command, option, and build-file declaration.
+- [DESIGN.md](DESIGN.md) explains the graph, incremental, cache, profile, and watch rules in detail.
+- [CHANGELOG.md](CHANGELOG.md) lists what each version contains.
 
 ## Development
 
