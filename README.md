@@ -3,9 +3,11 @@
 [![CI](https://github.com/DanielMellen-University/Forge/actions/workflows/ci.yml/badge.svg)](https://github.com/DanielMellen-University/Forge/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Forge is a small build system written in Go. A project describes its build in a `forge.build` file as a list of tasks, each with inputs, outputs, and commands.
+Forge is a small build system written in Go. You describe a build as tasks in a `forge.build` file. Each task names its inputs, its outputs, and the commands that turn one into the other.
 
-Forge checks build files, draws dependency graphs, and runs independent tasks in parallel. It skips up-to-date tasks and restores deleted outputs from a content cache.
+The interesting part is what Forge does with that list. It works out which tasks depend on which, runs independent tasks at the same time, and on the next build skips work whose inputs have not changed. Files are compared by content, not by modification time, so an edit saved in the same second as the last build is still noticed. If an output is deleted, Forge can restore it from a local cache instead of rerunning the task.
+
+It is one Go program with no dependencies outside the standard library. The build file format is small on purpose: tasks, dependencies, inputs, outputs, commands, settings, and profiles. There is no scripting language in it, and commands run directly, without a shell.
 
 ## Install
 
