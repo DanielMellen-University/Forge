@@ -452,6 +452,10 @@ Three runnable examples ship in the repo:
 
 The pipeline example writes into its own folder, so copy it somewhere scratch before editing its sample files.
 
+## Status
+
+The source version is 1.0.0, and `forge version` reports it. That is the version in this tree; it does not by itself mean a GitHub release has been published. [docs/RELEASING.md](docs/RELEASING.md) describes how release candidates are prepared and checked before anyone publishes them.
+
 ## Development
 
 ```sh
