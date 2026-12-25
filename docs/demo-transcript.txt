@@ -1,0 +1,36 @@
+$ ./bin/forge version
+forge 1.0.0
+
+$ ./bin/forge check -f examples/hello/forge.build
+examples/hello/forge.build: ok, 3 tasks
+
+$ ./bin/forge build -f examples/hello/forge.build
+forge: running generate
+  go run ./tools/gen
+forge: running hello
+  go build -o bin/hello ./src
+build report for hello:
+  generate: ran (no previous build recorded)
+  hello: ran (no previous build recorded)
+summary: 2 ran, 0 restored, 0 skipped, 0 failed, 0 not-run
+forge: hello done
+
+$ ./examples/hello/bin/hello
+hello from forge 0.1.0
+
+$ ./bin/forge build -f examples/hello/forge.build
+forge: generate is up to date
+forge: hello is up to date
+build report for hello:
+  generate: skipped (up to date)
+  hello: skipped (up to date)
+summary: 0 ran, 0 restored, 2 skipped, 0 failed, 0 not-run
+forge: hello done
+
+$ ./bin/forge graph -f examples/hello/forge.build
+generate
+  (no prerequisites)
+hello (default)
+  depends on generate
+test
+  depends on generate
