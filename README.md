@@ -534,4 +534,4 @@ CI runs the same checks on Linux and Windows, then builds Forge, builds the hell
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Forge is released under the MIT license. See [LICENSE](LICENSE) for the full text.
