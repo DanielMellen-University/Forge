@@ -415,6 +415,13 @@ state. If a matching file is added, removed, or edited, the next build
 reruns the task. A pattern can also depend on another task's declared
 output, even before that file exists.
 
+| Pattern | Matches |
+| --- | --- |
+| `src/*.go` | Go files directly in `src/` |
+| `src/**/*.go` | Go files in `src/` and in folders under it |
+| `assets/**/*.json` | JSON files anywhere under `assets/` |
+| `src/main.go` | That one file, literally |
+
 
 ## Documentation
 
