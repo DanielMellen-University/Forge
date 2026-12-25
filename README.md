@@ -9,6 +9,14 @@ The interesting part is what Forge does with that list. It works out which tasks
 
 It is one Go program with no dependencies outside the standard library. The build file format is small on purpose: tasks, dependencies, inputs, outputs, commands, settings, and profiles. There is no scripting language in it, and commands run directly, without a shell.
 
+## Demo
+
+Building the hello example, running it, building again, and printing the dependency graph:
+
+![Terminal session: forge version, check, build, run, rebuild with both tasks skipped, and graph](docs/demo.png)
+
+This is real output from a clean checkout. The text is in [docs/demo-transcript.txt](docs/demo-transcript.txt), and [docs/make-demo.py](docs/make-demo.py) renders it into the image above.
+
 ## Install
 
 Forge needs Go 1.24 or newer.
