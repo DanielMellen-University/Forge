@@ -50,6 +50,19 @@ Run the build a second time and both tasks are skipped, because nothing they rea
 
 On Windows, build `bin/forge.exe` instead and run the example as `.\examples\hello\bin\hello.exe`. To use Forge in your own project, copy the `forge` binary somewhere on your `PATH` and write a `forge.build` file in your project folder.
 
+## Features
+
+- Dependency graph built from `deps` and from inputs that match another task's outputs, with cycles reported before anything runs.
+- Parallel runs of independent tasks, with `-j` to set the limit.
+- Incremental builds based on file contents. Unchanged tasks are skipped, and the report says why each task ran or did not.
+- A local output cache. Delete an output, rebuild, and Forge restores it if the inputs and commands still match.
+- Input patterns: `src/*.go` for one folder, `src/**/*.go` for a folder and everything under it.
+- Settings and per-task environment variables, overridable from the command line with `--set`.
+- Named profiles such as debug and release, each with its own output folder, state, and cache keys.
+- Watch mode that rebuilds when inputs or the build file change.
+- Read-only views of a build: `check`, `list`, `order`, and `graph` in text, Graphviz DOT, or Mermaid form.
+- Build reports in text or JSON.
+
 ## Usage
 
 ```
