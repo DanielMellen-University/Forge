@@ -63,6 +63,18 @@ On Windows, build `bin/forge.exe` instead and run the example as `.\examples\hel
 - Read-only views of a build: `check`, `list`, `order`, and `graph` in text, Graphviz DOT, or Mermaid form.
 - Build reports in text or JSON.
 
+## Limits
+
+Forge is a small tool and it leaves some things out on purpose:
+
+- Commands run directly, with no shell. Pipes, redirection, and shell variables do not work inside a `command`. Call a script if you need them.
+- Forge trusts the build file. It does not sandbox commands, and a task can write outside its declared outputs. Only the declared outputs are tracked, cached, and restored.
+- The cache is local to the project folder, in `.forge/`. There is no shared or remote cache, and no way to fetch prebuilt results from another machine.
+- There is no package management, no downloading of tools, and no plugin system. A task command can call whatever is already installed.
+- Paths in a build file are relative to that file, use `/` on every platform, and cannot point at a parent folder.
+- Watch mode polls the file system. It is simple and portable, but it is not instant, and very large trees may want a longer `--poll` interval.
+- CI covers Linux and Windows. Release candidates are prepared for Linux and Windows on amd64 only; no ARM64 build is claimed.
+
 ## Usage
 
 ```
