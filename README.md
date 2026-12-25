@@ -389,6 +389,26 @@ output, even before that file exists.
 
 The source checkout includes the [hello example](https://github.com/DanielMellen-University/Forge/tree/main/examples/hello), the [pipeline example](https://github.com/DanielMellen-University/Forge/tree/main/examples/pipeline) for parallel tasks, cache, patterns, watch and profiles, and [design notes](https://github.com/DanielMellen-University/Forge/blob/main/DESIGN.md). See the [changelog](CHANGELOG.md) for version history.
 
+## Architecture
+
+```mermaid
+flowchart TD
+    buildfile["forge.build"] --> parser["internal/buildfile<br/>lexer, parser, validation, patterns, profiles"]
+    parser --> graph["internal/graph<br/>dependencies, run order, cycles, drawing"]
+    cli["cmd/forge and internal/cli<br/>commands and exit codes"] --> parser
+    cli --> graph
+    cli --> runner["internal/run<br/>parallel task runner"]
+    graph --> runner
+    runner --> state["internal/state<br/>content hashes, .forge/state.json"]
+    runner --> cache["internal/cache<br/>output cache in .forge/cache"]
+    cli --> watch["internal/watch<br/>polling rebuild loop"]
+    watch --> runner
+    cli --> version["internal/version"]
+    pack["cmd/forgepack and internal/releaseprep<br/>local release candidates"] --> version
+```
+
+A build goes through the same stages every time. The build file is parsed and checked, the dependency graph decides which tasks are needed and in what order, and the runner compares content hashes against the saved state before it runs anything. Watch mode is a polling loop around that same runner, not a second build engine.
+
 ## Development
 
 ```sh
