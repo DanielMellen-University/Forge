@@ -527,7 +527,10 @@ In `.forge/` next to the build file: `state.json` for the incremental record and
 gofmt -l .
 go vet ./...
 go test ./...
+(cd examples/pipeline && go test ./...)
 ```
+
+CI runs the same checks on Linux and Windows, then builds Forge, builds the hello example with it, checks that a dependency cycle is reported, and runs `check` and `list` on the example. A change is ready when those pass on the exact commit being merged.
 
 ## License
 
