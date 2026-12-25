@@ -498,6 +498,15 @@ The pipeline example writes into its own folder, so copy it somewhere scratch be
 
 The source version is 1.0.0, and `forge version` reports it. That is the version in this tree; it does not by itself mean a GitHub release has been published. [docs/RELEASING.md](docs/RELEASING.md) describes how release candidates are prepared and checked before anyone publishes them.
 
+## Troubleshooting
+
+- **A task runs on every build.** Check that it actually creates every file listed in `outputs`. An output that is still missing after the task runs makes the task out of date again next time. The build report gives the reason, such as `output missing: bin/app`.
+- **A change did not trigger a rebuild.** Forge compares contents, so rewriting a file with identical contents is not a change. Also check the file is really in `inputs`, directly or through a pattern.
+- **`dependency cycle: a -> b -> a`.** The named tasks depend on each other, through `deps`, through inputs that match outputs, or both. `forge graph` shows the edges. Nothing runs until the cycle is gone.
+- **The state file is damaged.** Forge warns, starts from an empty state, and rebuilds. Matching cache entries can still be restored.
+- **The cache is taking space.** `forge cache` reports its size and `forge cache clear` empties it. Clearing it does not delete built outputs.
+- **A command cannot be found.** Commands run without a shell, using the `PATH` Forge inherited. Use a program name on that `PATH`, or a path relative to the build file.
+
 ## Development
 
 ```sh
