@@ -507,6 +507,20 @@ The source version is 1.0.0, and `forge version` reports it. That is the version
 - **The cache is taking space.** `forge cache` reports its size and `forge cache clear` empties it. Clearing it does not delete built outputs.
 - **A command cannot be found.** Commands run without a shell, using the `PATH` Forge inherited. Use a program name on that `PATH`, or a path relative to the build file.
 
+## Questions
+
+**Why compare contents instead of modification times?**
+Timestamps are easy to fool: a file edited in the same second as the last build, a checkout that rewrites times, or a clock that moves. Hashing the contents costs a read of each input and gives a straight answer about whether anything actually changed.
+
+**Why is there no shell in commands?**
+A command is a program plus arguments, the same on Linux and Windows. That keeps quoting rules out of the build file and makes the command hash exact. If a task needs a pipeline, it can call a script checked into the project.
+
+**Can Forge build a project that is not written in Go?**
+Yes. Forge itself is written in Go, but a task command can be any program: a compiler, a code generator, a test runner, or a script. The examples use Go because they ship with the repo.
+
+**Where does Forge keep its files?**
+In `.forge/` next to the build file: `state.json` for the incremental record and `cache/` for stored outputs. Nothing is written outside the project folder.
+
 ## Development
 
 ```sh
