@@ -261,6 +261,17 @@ forge: hello done
 A changed input or command gives a different key, so the task reruns and stores a fresh entry. Restoring counts as up to date for tasks that depend on it. Use `--no-cache` to bypass the cache for one build, `forge cache` to see how much it holds, and `forge cache clear` to empty it. The cache assumes a task's declared outputs capture everything it produces; a task with side effects beyond its outputs should not rely on being restored. A task with no outputs is skipped while its inputs and commands are unchanged, and a task with no inputs is skipped while its outputs and commands are unchanged. If the state file is missing or damaged, Forge treats needed tasks as out of date. It can still restore matching cache entries and records fresh state for successful runs and restores. [DESIGN.md](DESIGN.md) lists the exact rules.
 
 
+### What Forge records
+
+Everything Forge remembers lives in a `.forge/` folder next to the build file. Add it to your `.gitignore`.
+
+| Path | Contents |
+| --- | --- |
+| `.forge/state.json` | For each task, hashes of its commands and configured environment, its input contents, and its output contents after the last successful run. |
+| `.forge/cache/` | Copies of declared outputs, keyed by task name, commands, environment, input contents, and output paths. |
+
+Raw environment values are not stored in either place; only their hashes are. Deleting `.forge/` is safe. The next build treats tasks as out of date and starts recording again, though it also loses the cache.
+
 ### Build report
 
 After every build, forge prints a report listing each task it needed, in dependency order, as `ran`, `restored from cache`, `skipped`, `failed`, or `not-run`, with the reason. A task that ran or was restored shows why it was out of date, such as `input changed: src/main.go` or `dependency rebuilt: generate`. A failed task shows its failing command and exit status, and tasks left behind by a failure are `not-run` with the dependency that stopped them. A summary line counts each outcome. The report prints on failure too, before the error line.
