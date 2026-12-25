@@ -425,6 +425,16 @@ A build goes through the same stages every time. The build file is parsed and ch
 | `cmd/forgepack` | Command line front end for the release packager. |
 | `internal/version` | The version string embedded in the binary. |
 
+### How a build runs
+
+1. Forge reads `forge.build` and checks it. A bad file stops here, with the file, line, and column of the problem.
+2. It builds the dependency graph from `deps` and from inputs that match declared outputs. A cycle among the needed tasks stops the build before anything runs.
+3. It picks the tasks the target needs, in dependency order. Tasks outside that set are ignored, including a cycle elsewhere in the file.
+4. As each task becomes ready, Forge hashes its inputs, commands, and configured environment, and compares them with `.forge/state.json`.
+5. Up-to-date tasks are skipped. Out-of-date tasks first try the output cache, and run only on a cache miss.
+6. Independent tasks run at the same time, up to the `-j` limit. If one fails, no new task starts.
+7. Forge records each successful task, then prints the build report.
+
 ## Development
 
 ```sh
