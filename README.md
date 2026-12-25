@@ -316,6 +316,12 @@ for slower generators. The quiet period starts when a change is observed.
 Declared outputs of the tasks being watched are not watched as sources;
 this avoids rebuilding in response to Forge's own generated files.
 
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--poll` | `250ms` | How often Forge checks for changes. |
+| `--debounce` | `200ms` | How long inputs must stay quiet before a rebuild starts. |
+| `-j` | one per CPU, up to 8 | How many independent tasks may run at once. |
+
 
 ## Build files
 
