@@ -275,6 +275,14 @@ forge build --report=none   # no report
 
 The JSON form has `target`, a `tasks` list (each with `task`, `status`, `reason`, and `durationMs`, plus `command`, `exitStatus`, and `error` for a failed task), and a `summary` of outcome counts. Command output still goes to standard output, so a script that needs clean JSON should keep task commands quiet.
 
+| Status | Meaning |
+| --- | --- |
+| `ran` | The task was out of date and its commands ran. |
+| `restored` | The task was out of date, but its outputs came back from the cache. |
+| `skipped` | The task was already up to date. |
+| `failed` | A command failed or could not start. The report names the command and exit status. |
+| `not-run` | The build stopped after a failure before this task started. |
+
 ## Watch mode
 
 Run the build once and keep checking its inputs until you press Ctrl+C:
