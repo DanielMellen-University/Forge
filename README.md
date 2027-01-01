@@ -55,7 +55,7 @@ On Windows, build `bin/forge.exe` instead and run the example as `.\examples\hel
 - Dependency graph built from `deps` and from inputs that match another task's outputs, with cycles reported before anything runs.
 - Parallel runs of independent tasks, with `-j` to set the limit.
 - Incremental builds based on file contents. Unchanged tasks are skipped, and the report says why each task ran or did not.
-- A local output cache. Delete an output, rebuild, and Forge restores it if the inputs and commands still match.
+- A local output cache. Delete an output, rebuild, and Forge restores it if the inputs and commands still match. If the cached contents are damaged, Forge reruns the task and a successful rebuild repairs the entry on supported platforms.
 - Input patterns: `src/*.go` for one folder, `src/**/*.go` for a folder and everything under it.
 - Settings and per-task environment variables, overridable from the command line with `--set`.
 - Named profiles such as debug and release, each with its own output folder, state, and cache keys.
