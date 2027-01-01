@@ -79,25 +79,12 @@ func Store(dir, key, task string, outputs []string) (bool, error) {
 			return false, err
 		}
 	}
-	if status == entryDamaged {
-		// Replacement is added once readers and writers share this guard.
-		return false, nil
-	}
 	tmp, err := stageEntry(dir, root, m)
 	if err != nil {
 		return false, err
 	}
 	defer os.RemoveAll(tmp)
-	// Rename into place so a reader never sees a half written entry.
-	// If another task stored the same key first, keep theirs.
-	if err := os.Rename(tmp, entryDir(dir, key)); err != nil {
-		_, status, inspectErr := inspectEntry(filepath.Join(root, key), paths)
-		if inspectErr == nil && status == entryHealthy {
-			return false, nil
-		}
-		return false, errors.Join(err, inspectErr)
-	}
-	return true, nil
+	return publishEntry(root, filepath.Join(root, key), tmp, paths, status, os.Rename)
 }
 
 const stagePrefix = ".stage-"
