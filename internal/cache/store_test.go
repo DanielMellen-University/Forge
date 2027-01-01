@@ -236,3 +236,26 @@ func TestStatsDoesNotCountActiveRepairWork(t *testing.T) {
 		t.Fatalf("repair work counted: %d entries, %d bytes, err %v", got, size, err)
 	}
 }
+
+func TestStoreDoesNotFollowCacheRootLink(t *testing.T) {
+	dir := t.TempDir()
+	other := t.TempDir()
+	write(t, dir, "out", "synthetic new output")
+	if err := os.Mkdir(filepath.Dir(Dir(dir)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, Dir(dir)); err != nil {
+		t.Skipf("cannot make a synthetic directory link: %v", err)
+	}
+	write(t, other, "marker", "unrelated synthetic contents")
+	if stored, err := Store(dir, "app", "app", []string{"out"}); stored || err == nil {
+		t.Fatalf("linked root: stored %v, err %v", stored, err)
+	}
+	entries, err := os.ReadDir(other)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "marker" {
+		t.Fatalf("linked destination was changed: %v, err %v", entries, err)
+	}
+	if read(t, other, "marker") != "unrelated synthetic contents" {
+		t.Fatal("linked destination marker was overwritten")
+	}
+}
