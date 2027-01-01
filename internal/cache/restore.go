@@ -1,9 +1,6 @@
 package cache
 
 import (
-	"encoding/json"
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -21,25 +18,11 @@ func Restore(dir, key string, outputs []string) (bool, error) {
 		return false, nil
 	}
 	entry := entryDir(dir, key)
-	data, err := os.ReadFile(filepath.Join(entry, manifestName))
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return false, nil
-		}
-		return false, nil
-	}
-	var m manifest
-	if err := json.Unmarshal(data, &m); err != nil || m.Version != manifestVersion {
-		return false, nil
-	}
-	want := cleaned(outputs)
-	if len(m.Outputs) != len(want) {
+	m, valid, err := readEntryManifest(entry)
+	if err != nil || !valid || !m.matchesOutputs(cleaned(outputs)) {
 		return false, nil
 	}
 	for i, out := range m.Outputs {
-		if out.Path != want[i] {
-			return false, nil
-		}
 		blob := filepath.Join(entry, strconv.Itoa(i))
 		hash, err := hashPath(blob)
 		if err != nil || hash != out.Hash {
