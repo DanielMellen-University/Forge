@@ -66,7 +66,7 @@ func restoreSnapshot(dir string, snapshot *os.Root, m manifest) (bool, error) {
 	staged := make([]stagedOutput, 0, len(m.Outputs))
 	defer func() {
 		for _, out := range staged {
-			os.Remove(out.temp)
+			removeSnapshotOutput(out.temp)
 		}
 	}()
 	cacheInfo, err := os.Lstat(filepath.Join(dir, state.DirName))
@@ -131,17 +131,23 @@ func (r snapshotReader) Read(p []byte) (int, error) {
 // stageSnapshotOutput verifies what was actually copied. Read failures
 // mean a cache miss, while errors writing the output are reported.
 func stageSnapshotOutput(parent string, src *os.File, out storedOutput) (string, error) {
-	tmp, err := os.CreateTemp(parent, ".forge-restore-*")
+	// The staging directory remains private even when a verified file
+	// is given permissive output bits before it can be published.
+	staging, err := os.MkdirTemp(parent, ".forge-restore-*")
 	if err != nil {
 		return "", err
 	}
-	name := tmp.Name()
+	name := filepath.Join(staging, "output")
 	valid := false
 	defer func() {
 		if !valid {
-			os.Remove(name)
+			removeSnapshotOutput(name)
 		}
 	}()
+	tmp, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return "", err
+	}
 	_, copyErr := io.Copy(tmp, snapshotReader{Reader: src})
 	closeErr := tmp.Close()
 	var readErr *snapshotReadError
@@ -167,4 +173,10 @@ func stageSnapshotOutput(parent string, src *os.File, out storedOutput) (string,
 	}
 	valid = true
 	return name, nil
+}
+
+// Only the file and its own temporary parent can be removed here.
+func removeSnapshotOutput(path string) {
+	os.Remove(path)
+	os.Remove(filepath.Dir(path))
 }

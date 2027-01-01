@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/DanielMellen-University/Forge/internal/state"
@@ -134,5 +135,34 @@ func TestRestoreRejectsUnsafeLockLocation(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "out")); !os.IsNotExist(err) {
 		t.Fatalf("unsafe lock storage published an output: %v", err)
+	}
+}
+
+func TestVerifiedStagingKeepsPermissiveOutputPrivate(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "blob", "abc")
+	src, err := os.Open(filepath.Join(dir, "blob"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	out := storedOutput{Hash: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", Mode: 0o777}
+	path, err := stageSnapshotOutput(dir, src, out)
+	if err != nil || path == "" {
+		t.Fatalf("stage: path %q, err %v", path, err)
+	}
+	t.Cleanup(func() { removeSnapshotOutput(path) })
+	stageDir := filepath.Dir(path)
+	if stageDir == dir || filepath.Dir(stageDir) != dir {
+		t.Fatalf("verified copy should be in a private sibling directory: %s", path)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(stageDir)
+		if err != nil || info.Mode().Perm()&0o077 != 0 {
+			t.Fatalf("temporary directory is not private: %v, err %v", info, err)
+		}
+	}
+	if read(t, stageDir, filepath.Base(path)) != "abc" {
+		t.Fatal("wrong bytes staged")
 	}
 }
