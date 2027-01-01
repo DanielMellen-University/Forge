@@ -116,14 +116,15 @@ func restoreSnapshot(dir string, snapshot *os.Root, m manifest) (bool, error) {
 	return true, nil
 }
 
-type snapshotReader struct {
-	source io.Reader
-	failed bool
-}
+type snapshotReadError struct{ error }
 
-func (r *snapshotReader) Read(p []byte) (int, error) {
-	n, err := r.source.Read(p)
-	r.failed = err != nil && !errors.Is(err, io.EOF)
+type snapshotReader struct{ io.Reader }
+
+func (r snapshotReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		err = &snapshotReadError{error: err}
+	}
 	return n, err
 }
 
@@ -141,10 +142,10 @@ func stageSnapshotOutput(parent string, src *os.File, out storedOutput) (string,
 			os.Remove(name)
 		}
 	}()
-	reader := &snapshotReader{source: src}
-	_, copyErr := io.Copy(tmp, reader)
+	_, copyErr := io.Copy(tmp, snapshotReader{Reader: src})
 	closeErr := tmp.Close()
-	if reader.failed {
+	var readErr *snapshotReadError
+	if errors.As(copyErr, &readErr) {
 		return "", closeErr
 	}
 	if err := errors.Join(copyErr, closeErr); err != nil {

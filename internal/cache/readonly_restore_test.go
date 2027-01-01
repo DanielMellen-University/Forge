@@ -43,8 +43,7 @@ func TestReadOnlyRestoreChangedBlobKeepsExistingOutputs(t *testing.T) {
 	}
 	write(t, dir, "a", "existing a")
 	write(t, dir, "b", "existing b")
-	// Hold a manifest snapshot, then change the later blob before copying.
-	// A check-before-copy fallback would accept the stale first validation.
+	// A captured manifest must not bless a later copy of changed bytes.
 	m, ok, err := readEntryManifest(entry)
 	if err != nil || !ok {
 		t.Fatalf("read manifest: %v, %v", ok, err)
@@ -80,5 +79,60 @@ func TestRestoreUnrelatedLockFailureDoesNotFallback(t *testing.T) {
 	}
 	if read(t, dir, "a") != "existing a" {
 		t.Fatal("unclassified error bypassed the ordinary lock")
+	}
+}
+
+func TestReadOnlyRestoreReportsOutputWriteFailure(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "bin/output", "cached")
+	if stored, err := Store(dir, "blocked-output", "app", []string{"bin/output"}); !stored || err != nil {
+		t.Fatalf("initial store: stored %v, err %v", stored, err)
+	}
+	if err := os.RemoveAll(filepath.Join(dir, "bin")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, "bin", "not an output directory")
+	if restored, err := restoreWithLock(dir, "blocked-output", []string{"bin/output"}, injectReadOnlyLock); restored || err == nil {
+		t.Fatalf("output write failure: restored %v, err %v", restored, err)
+	}
+	if read(t, dir, "bin") != "not an output directory" {
+		t.Fatal("failed restore touched the destination")
+	}
+}
+
+func TestReadOnlyRestoreDoesNotStageWithinCacheState(t *testing.T) {
+	dir := t.TempDir()
+	entry := entryDir(dir, "state-output")
+	if err := os.MkdirAll(entry, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, entry, "0", "abc")
+	write(t, entry, manifestName, `{"version":1,"task":"app","outputs":[{"path":".forge/out","hash":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","mode":420}]}`)
+	if restored, err := restoreWithLock(dir, "state-output", []string{".forge/out"}, injectReadOnlyLock); restored || err != nil {
+		t.Fatalf("lock-free restore into state: restored %v, err %v", restored, err)
+	}
+	children, err := os.ReadDir(filepath.Join(dir, state.DirName))
+	if err != nil || len(children) != 1 || children[0].Name() != DirName {
+		t.Fatalf("lock-free restore touched cache state: %v, err %v", children, err)
+	}
+}
+
+func TestRestoreRejectsUnsafeLockLocation(t *testing.T) {
+	if !entryLocksSupported {
+		t.Skip("cross-process cache locks unavailable")
+	}
+	dir := t.TempDir()
+	entry := entryDir(dir, "unsafe-lock-storage")
+	if err := os.MkdirAll(entry, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, entry, "0", "abc")
+	write(t, entry, manifestName, `{"version":1,"task":"app","outputs":[{"path":"out","hash":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","mode":420}]}`)
+	write(t, filepath.Join(dir, state.DirName), lockDirName, "not a directory")
+	if restored, err := Restore(dir, "unsafe-lock-storage", []string{"out"}); restored || err != nil {
+		t.Fatalf("unsafe lock storage should remain a miss: restored %v, err %v", restored, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "out")); !os.IsNotExist(err) {
+		t.Fatalf("unsafe lock storage published an output: %v", err)
 	}
 }
