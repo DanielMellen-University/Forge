@@ -189,3 +189,28 @@ func TestStoreRetainsHealthyEntry(t *testing.T) {
 		t.Fatal("healthy manifest, mode or blob bytes changed")
 	}
 }
+
+func TestRestoreChecksEveryBlobBeforeReplacingOutputs(t *testing.T) {
+	dir := t.TempDir()
+	const key = "two-outputs"
+	paths := []string{"a", "b"}
+	write(t, dir, "a", "cached a")
+	write(t, dir, "b", "cached b")
+	if stored, err := Store(dir, key, "app", paths); !stored || err != nil {
+		t.Fatalf("initial store: stored %v, err %v", stored, err)
+	}
+	write(t, entryDir(dir, key), "1", "corrupt last blob")
+	write(t, dir, "a", "existing a")
+	if err := os.Remove(filepath.Join(dir, "b")); err != nil {
+		t.Fatal(err)
+	}
+	if restored, err := Restore(dir, key, paths); restored || err != nil {
+		t.Fatalf("expected miss: restored %v, err %v", restored, err)
+	}
+	if read(t, dir, "a") != "existing a" {
+		t.Fatal("a cache miss overwrote the first output")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "b")); !os.IsNotExist(err) {
+		t.Fatalf("a cache miss touched the second output: %v", err)
+	}
+}
