@@ -118,3 +118,10 @@ func TestBuildRepairsDamagedCachedOutput(t *testing.T) {
 		writeFile(t, entry, "0", "different cached bytes")
 	})
 }
+
+func TestBuildRepairsInvalidCacheJSON(t *testing.T) {
+	dir := cacheSample(t)
+	checkCLIRepair(t, dir, func(entry string) {
+		writeFile(t, entry, "manifest.json", "{bad json")
+	})
+}
