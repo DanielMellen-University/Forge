@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/DanielMellen-University/Forge/internal/cache"
 )
 
 func cacheSample(t *testing.T) string {
@@ -63,4 +65,56 @@ func TestBuildNoCacheFlag(t *testing.T) {
 	if code != ExitOK || !strings.Contains(errb, "forge: running app") {
 		t.Fatalf("code %d, stderr %q", code, errb)
 	}
+}
+
+func singleCacheEntry(t *testing.T, dir string) string {
+	t.Helper()
+	entries, err := os.ReadDir(cache.Dir(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || !entries[0].IsDir() {
+		t.Fatalf("expected one complete entry, got %v", entries)
+	}
+	return filepath.Join(cache.Dir(dir), entries[0].Name())
+}
+
+func checkCLIRepair(t *testing.T, dir string, damage func(string)) {
+	t.Helper()
+	if code, _, log := run(t, dir, "build"); code != ExitOK || !strings.Contains(log, "forge: running app") {
+		t.Fatalf("initial build: code %d, log %q", code, log)
+	}
+	entry := singleCacheEntry(t, dir)
+	damage(entry)
+	out := filepath.Join(dir, "bin", "app")
+	if err := os.Remove(out); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, log := run(t, dir, "build"); code != ExitOK ||
+		!strings.Contains(log, "forge: running app") || strings.Contains(log, "cannot store") {
+		t.Fatalf("rebuild: code %d, log %q", code, log)
+	}
+	if data, err := os.ReadFile(out); err != nil || string(data) != "1" {
+		t.Fatalf("rebuilt output %q, err %v", data, err)
+	}
+	if singleCacheEntry(t, dir) != entry {
+		t.Fatal("repair changed the key")
+	}
+	if err := os.Remove(out); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, log := run(t, dir, "build"); code != ExitOK ||
+		!strings.Contains(log, "forge: app restored from cache") || strings.Contains(log, "forge: running app") {
+		t.Fatalf("post-repair build: code %d, log %q", code, log)
+	}
+	if data, err := os.ReadFile(out); err != nil || string(data) != "1" {
+		t.Fatalf("restored output %q, err %v", data, err)
+	}
+}
+
+func TestBuildRepairsDamagedCachedOutput(t *testing.T) {
+	dir := cacheSample(t)
+	checkCLIRepair(t, dir, func(entry string) {
+		writeFile(t, entry, "0", "different cached bytes")
+	})
 }
