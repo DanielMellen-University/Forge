@@ -22,14 +22,8 @@ func Restore(dir, key string, outputs []string) (bool, error) {
 		return false, nil
 	}
 	entry := filepath.Join(root, key)
-	if exists, err := directoryPresent(entry); err != nil || !exists {
-		return false, nil
-	}
-	m, valid, err := readEntryManifest(entry)
-	if err != nil || !valid || !m.matchesOutputs(cleaned(outputs)) {
-		return false, nil
-	}
-	if valid, err := m.validBlobs(entry); err != nil || !valid {
+	m, status, err := inspectEntry(entry, cleaned(outputs))
+	if err != nil || status != entryHealthy {
 		return false, nil
 	}
 	for i, out := range m.Outputs {

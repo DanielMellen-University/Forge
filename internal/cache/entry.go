@@ -77,3 +77,29 @@ func (m manifest) validBlobs(entry string) (bool, error) {
 	}
 	return true, nil
 }
+
+type entryStatus uint8
+
+const (
+	entryAbsent entryStatus = iota
+	entryDamaged
+	entryHealthy
+)
+
+// inspectEntry checks the same complete v1 entry for stores and restores.
+// Only a confirmed miss is repairable; unexpected I/O is not evidence of damage.
+func inspectEntry(entry string, paths []string) (manifest, entryStatus, error) {
+	exists, err := directoryPresent(entry)
+	if err != nil || !exists {
+		return manifest{}, entryAbsent, err
+	}
+	m, valid, err := readEntryManifest(entry)
+	if err != nil || !valid || !m.matchesOutputs(paths) {
+		return manifest{}, entryDamaged, err
+	}
+	valid, err = m.validBlobs(entry)
+	if err != nil || !valid {
+		return manifest{}, entryDamaged, err
+	}
+	return m, entryHealthy, nil
+}
