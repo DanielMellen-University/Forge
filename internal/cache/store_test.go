@@ -156,3 +156,36 @@ func TestStoreRepairsDamagedBlob(t *testing.T) {
 		t.Fatalf("restored %q, want replacement", got)
 	}
 }
+
+func TestStoreRetainsHealthyEntry(t *testing.T) {
+	dir := t.TempDir()
+	const key = "healthy"
+	paths := []string{"out"}
+	write(t, dir, "out", "first result")
+	if err := os.Chmod(filepath.Join(dir, "out"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if stored, err := Store(dir, key, "app", paths); !stored || err != nil {
+		t.Fatalf("initial store: stored %v, err %v", stored, err)
+	}
+	entry := entryDir(dir, key)
+	metadata := read(t, entry, manifestName)
+	info, err := os.Stat(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, "out", "different result")
+	if err := os.Chmod(filepath.Join(dir, "out"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if stored, err := Store(dir, key, "app", paths); stored || err != nil {
+		t.Fatalf("healthy entry should be kept: stored %v, err %v", stored, err)
+	}
+	still, err := os.Stat(entry)
+	if err != nil || !os.SameFile(info, still) {
+		t.Fatalf("healthy directory was replaced: %v", err)
+	}
+	if read(t, entry, manifestName) != metadata || read(t, entry, "0") != "first result" {
+		t.Fatal("healthy manifest, mode or blob bytes changed")
+	}
+}
