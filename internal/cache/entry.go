@@ -14,7 +14,18 @@ import (
 // readEntryManifest distinguishes a missing or invalid manifest from a
 // read failure. A read failure does not establish that an entry is damaged.
 func readEntryManifest(entry string) (manifest, bool, error) {
-	data, err := os.ReadFile(filepath.Join(entry, manifestName))
+	path := filepath.Join(entry, manifestName)
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return manifest{}, false, nil
+	}
+	if err != nil {
+		return manifest{}, false, err
+	}
+	if !info.Mode().IsRegular() {
+		return manifest{}, false, nil
+	}
+	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return manifest{}, false, nil
 	}

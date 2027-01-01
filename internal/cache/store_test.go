@@ -105,3 +105,14 @@ func TestRestoreRejectsMissingBlobWithMissingHash(t *testing.T) {
 		t.Fatalf("restore touched the output: %v", err)
 	}
 }
+
+func TestRestoreRejectsNonRegularManifest(t *testing.T) {
+	dir := t.TempDir()
+	entry := entryDir(dir, "manifest-directory")
+	if err := os.MkdirAll(filepath.Join(entry, manifestName), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if restored, err := Restore(dir, "manifest-directory", []string{"out"}); restored || err != nil {
+		t.Fatalf("nonregular manifest: restored %v, err %v", restored, err)
+	}
+}
