@@ -46,23 +46,9 @@ func Store(dir, key, task string, outputs []string) (bool, error) {
 		return false, nil
 	}
 	paths := cleaned(outputs)
-	m := manifest{Version: manifestVersion, Task: task}
-	for _, p := range paths {
-		full := filepath.Join(dir, state.LocalPath(p))
-		info, err := os.Stat(full)
-		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				return false, nil
-			}
-			return false, err
-		}
-		if info.IsDir() {
-			return false, fmt.Errorf("%s: is a directory", p)
-		}
-		m.Outputs = append(m.Outputs, storedOutput{
-			Path: p,
-			Mode: uint32(info.Mode().Perm()),
-		})
+	m, ready, err := outputManifest(dir, task, paths)
+	if err != nil || !ready {
+		return false, err
 	}
 	root, _, err := cacheRoot(dir, true)
 	if err != nil {
@@ -71,35 +57,11 @@ func Store(dir, key, task string, outputs []string) (bool, error) {
 	if _, err := directoryPresent(filepath.Join(root, key)); err != nil {
 		return false, err
 	}
-	tmp, err := os.MkdirTemp(root, "entry-*")
+	tmp, err := stageEntry(dir, root, m)
 	if err != nil {
 		return false, err
 	}
 	defer os.RemoveAll(tmp)
-	for i, out := range m.Outputs {
-		src := filepath.Join(dir, state.LocalPath(out.Path))
-		dst := filepath.Join(tmp, strconv.Itoa(i))
-		if err := copyFile(src, dst, 0o644); err != nil {
-			return false, err
-		}
-		// Hash what will be published, not a separate read of a source
-		// that may have changed while the output was being copied.
-		hash, err := hashPath(dst)
-		if err != nil {
-			return false, err
-		}
-		if hash == state.Missing {
-			return false, fmt.Errorf("%s: staged cache blob is missing", out.Path)
-		}
-		m.Outputs[i].Hash = hash
-	}
-	data, err := json.MarshalIndent(m, "", "  ")
-	if err != nil {
-		return false, err
-	}
-	if err := os.WriteFile(filepath.Join(tmp, manifestName), append(data, '\n'), 0o644); err != nil {
-		return false, err
-	}
 	// Rename into place so a reader never sees a half written entry.
 	// If another task stored the same key first, keep theirs.
 	if err := os.Rename(tmp, entryDir(dir, key)); err != nil {
@@ -109,6 +71,72 @@ func Store(dir, key, task string, outputs []string) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+const stagePrefix = ".stage-"
+
+// outputManifest inspects every declared output before creating cache state.
+func outputManifest(dir, task string, paths []string) (manifest, bool, error) {
+	m := manifest{Version: manifestVersion, Task: task}
+	for _, p := range paths {
+		full := filepath.Join(dir, state.LocalPath(p))
+		info, err := os.Stat(full)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return manifest{}, false, nil
+			}
+			return manifest{}, false, err
+		}
+		if !info.Mode().IsRegular() {
+			return manifest{}, false, fmt.Errorf("%s: is not a regular file", p)
+		}
+		m.Outputs = append(m.Outputs, storedOutput{
+			Path: p,
+			Mode: uint32(info.Mode().Perm()),
+		})
+	}
+	return m, true, nil
+}
+
+// stageEntry assembles a complete manifest and its blobs in a fresh
+// sibling of the destination. The caller owns the returned directory.
+func stageEntry(dir, root string, m manifest) (string, error) {
+	tmp, err := os.MkdirTemp(root, stagePrefix)
+	if err != nil {
+		return "", err
+	}
+	complete := false
+	defer func() {
+		if !complete {
+			os.RemoveAll(tmp)
+		}
+	}()
+	for i, out := range m.Outputs {
+		src := filepath.Join(dir, state.LocalPath(out.Path))
+		dst := filepath.Join(tmp, strconv.Itoa(i))
+		if err := copyFile(src, dst, 0o644); err != nil {
+			return "", err
+		}
+		// Hash what will be published, not a separate read of a source
+		// that may have changed while the output was being copied.
+		hash, err := hashPath(dst)
+		if err != nil {
+			return "", err
+		}
+		if hash == state.Missing {
+			return "", fmt.Errorf("%s: staged cache blob is missing", out.Path)
+		}
+		m.Outputs[i].Hash = hash
+	}
+	data, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(tmp, manifestName), append(data, '\n'), 0o644); err != nil {
+		return "", err
+	}
+	complete = true
+	return tmp, nil
 }
 
 // cleaned returns output paths cleaned and sorted, the order used in
