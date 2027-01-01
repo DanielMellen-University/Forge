@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,5 +124,25 @@ func TestBuildRepairsInvalidCacheJSON(t *testing.T) {
 	dir := cacheSample(t)
 	checkCLIRepair(t, dir, func(entry string) {
 		writeFile(t, entry, "manifest.json", "{bad json")
+	})
+}
+
+func TestBuildRepairsUnsupportedCacheVersion(t *testing.T) {
+	dir := cacheSample(t)
+	checkCLIRepair(t, dir, func(entry string) {
+		data, err := os.ReadFile(filepath.Join(entry, "manifest.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(data, &fields); err != nil {
+			t.Fatal(err)
+		}
+		fields["version"] = json.RawMessage("99")
+		data, err = json.Marshal(fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, entry, "manifest.json", string(data))
 	})
 }
