@@ -3,6 +3,7 @@
 package cache
 
 import (
+	"errors"
 	"os"
 	"syscall"
 )
@@ -17,3 +18,5 @@ func lockFile(f *os.File) error {
 		}
 	}
 }
+
+func lockFilesystemReadOnly(err error) bool { return errors.Is(err, syscall.EROFS) }

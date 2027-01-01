@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"errors"
 	"os"
 	"syscall"
 	"unsafe"
@@ -22,3 +23,6 @@ func lockFile(f *os.File) error {
 	}
 	return nil
 }
+
+// ERROR_WRITE_PROTECT is returned for a read-only Windows volume.
+func lockFilesystemReadOnly(err error) bool { return errors.Is(err, syscall.Errno(19)) }

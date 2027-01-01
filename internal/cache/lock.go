@@ -23,13 +23,13 @@ func lockEntry(dir, key string) (func(), error) {
 	}
 	root, _, err := cachePath(dir, true, state.DirName, lockDirName)
 	if err != nil {
-		return nil, err
+		return nil, classifyLockStorageError(err)
 	}
 	stripe := sha256.Sum256([]byte(key))[0]
 	name := filepath.Join(root, fmt.Sprintf("%02x", stripe))
 	f, err := openLockFile(name)
 	if err != nil {
-		return nil, err
+		return nil, classifyLockStorageError(err)
 	}
 	if err := lockFile(f); err != nil {
 		f.Close()
@@ -64,4 +64,21 @@ func openLockFile(path string) (*os.File, error) {
 		return nil, err
 	}
 	return f, nil
+}
+
+// lockStorageUnavailable marks only an ordinary filesystem refusal to
+// create or open writable lock storage. It is not a rejected lock
+// acquisition, unsafe link, or failed metadata inspection.
+type lockStorageUnavailable struct{ cause error }
+
+func (e *lockStorageUnavailable) Error() string { return e.cause.Error() }
+func (e *lockStorageUnavailable) Unwrap() error { return e.cause }
+
+func classifyLockStorageError(err error) error {
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) && (pathErr.Op == "open" || pathErr.Op == "mkdir") &&
+		(errors.Is(err, fs.ErrPermission) || lockFilesystemReadOnly(err)) {
+		return &lockStorageUnavailable{cause: err}
+	}
+	return err
 }
