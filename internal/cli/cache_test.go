@@ -146,3 +146,34 @@ func TestBuildRepairsUnsupportedCacheVersion(t *testing.T) {
 		writeFile(t, entry, "manifest.json", string(data))
 	})
 }
+
+func TestBuildReportsCacheSaveFailureWithoutAHit(t *testing.T) {
+	dir := cacheSample(t)
+	if code, _, log := run(t, dir, "build"); code != ExitOK {
+		t.Fatalf("initial build: code %d, log %q", code, log)
+	}
+	entry := singleCacheEntry(t, dir)
+	// Replace the directory with a regular file inside this isolated
+	// project. Forge cannot safely treat it as a damaged directory.
+	if err := os.RemoveAll(entry); err != nil {
+		t.Fatal(err)
+	}
+	const obstruction = "not a cache directory"
+	if err := os.WriteFile(entry, []byte(obstruction), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := os.Remove(filepath.Join(dir, "bin", "app")); err != nil {
+			t.Fatal(err)
+		}
+		code, _, log := run(t, dir, "build")
+		if code != ExitOK || !strings.Contains(log, "forge: running app") ||
+			!strings.Contains(log, "forge: cannot store app in cache:") ||
+			strings.Contains(log, "restored from cache") {
+			t.Fatalf("failed save: code %d, log %q", code, log)
+		}
+	}
+	if data, err := os.ReadFile(entry); err != nil || string(data) != obstruction {
+		t.Fatalf("cache path obstruction was changed: %q, err %v", data, err)
+	}
+}
