@@ -22,6 +22,15 @@ func Restore(dir, key string, outputs []string) (bool, error) {
 		return false, nil
 	}
 	entry := filepath.Join(root, key)
+	if exists, err := directoryPresent(entry); err != nil || !exists {
+		return false, nil
+	}
+	// Keep the validated generation stable until all output copies finish.
+	unlock, err := lockEntry(dir, key)
+	if err != nil {
+		return false, nil
+	}
+	defer unlock()
 	m, status, err := inspectEntry(entry, cleaned(outputs))
 	if err != nil || status != entryHealthy {
 		return false, nil

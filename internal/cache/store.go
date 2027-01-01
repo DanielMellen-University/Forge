@@ -34,7 +34,7 @@ func Has(dir, key string) bool {
 
 // Store copies the task's outputs into the cache under key. It reports
 // false, without an error, when there is nothing to store: no outputs,
-// an output the task did not create, or an entry that already exists.
+// an output the task did not create, or an entry that is already healthy.
 func Store(dir, key, task string, outputs []string) (bool, error) {
 	if len(outputs) == 0 {
 		return false, nil
@@ -42,20 +42,46 @@ func Store(dir, key, task string, outputs []string) (bool, error) {
 	if err := checkKey(key); err != nil {
 		return false, err
 	}
-	if Has(dir, key) {
-		return false, nil
-	}
 	paths := cleaned(outputs)
+	root, observed, err := cacheRoot(dir, false)
+	if err != nil {
+		return false, err
+	}
+	status := entryAbsent
+	if observed {
+		unlock, err := lockEntry(dir, key)
+		if err != nil {
+			return false, err
+		}
+		defer unlock()
+		_, status, err = inspectEntry(filepath.Join(root, key), paths)
+		if err != nil || status == entryHealthy {
+			return false, err
+		}
+	}
 	m, ready, err := outputManifest(dir, task, paths)
 	if err != nil || !ready {
 		return false, err
 	}
-	root, _, err := cacheRoot(dir, true)
-	if err != nil {
-		return false, err
+	if !observed {
+		root, _, err = cacheRoot(dir, true)
+		if err != nil {
+			return false, err
+		}
+		unlock, err := lockEntry(dir, key)
+		if err != nil {
+			return false, err
+		}
+		defer unlock()
+		// A competing build may have created this cache since the miss.
+		_, status, err = inspectEntry(filepath.Join(root, key), paths)
+		if err != nil || status == entryHealthy {
+			return false, err
+		}
 	}
-	if _, err := directoryPresent(filepath.Join(root, key)); err != nil {
-		return false, err
+	if status == entryDamaged {
+		// Replacement is added once readers and writers share this guard.
+		return false, nil
 	}
 	tmp, err := stageEntry(dir, root, m)
 	if err != nil {
@@ -65,10 +91,11 @@ func Store(dir, key, task string, outputs []string) (bool, error) {
 	// Rename into place so a reader never sees a half written entry.
 	// If another task stored the same key first, keep theirs.
 	if err := os.Rename(tmp, entryDir(dir, key)); err != nil {
-		if Has(dir, key) {
+		_, status, inspectErr := inspectEntry(filepath.Join(root, key), paths)
+		if inspectErr == nil && status == entryHealthy {
 			return false, nil
 		}
-		return false, err
+		return false, errors.Join(err, inspectErr)
 	}
 	return true, nil
 }
