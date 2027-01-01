@@ -54,6 +54,10 @@ func Store(dir, key, task string, outputs []string) (bool, error) {
 			return false, err
 		}
 		defer unlock()
+		root, _, err = cacheRoot(dir, true)
+		if err != nil {
+			return false, err
+		}
 		_, status, err = inspectEntry(filepath.Join(root, key), paths)
 		if err != nil || status == entryHealthy {
 			return false, err
@@ -64,15 +68,16 @@ func Store(dir, key, task string, outputs []string) (bool, error) {
 		return false, err
 	}
 	if !observed {
-		root, _, err = cacheRoot(dir, true)
-		if err != nil {
-			return false, err
-		}
 		unlock, err := lockEntry(dir, key)
 		if err != nil {
 			return false, err
 		}
 		defer unlock()
+		// Confirm the real cache location after waiting on the lock.
+		root, _, err = cacheRoot(dir, true)
+		if err != nil {
+			return false, err
+		}
 		// A competing build may have created this cache since the miss.
 		_, status, err = inspectEntry(filepath.Join(root, key), paths)
 		if err != nil || status == entryHealthy {

@@ -11,8 +11,9 @@ import (
 	"github.com/DanielMellen-University/Forge/internal/state"
 )
 
-// cachePath checks the generated path below the project's trusted directory.
-// Do not follow symlinks or other non-directory cache ancestors.
+// cachePath checks existing components below the trusted project directory
+// without following links. This is a static check of a stable project
+// namespace, not a guard against external concurrent ancestor swaps.
 func cachePath(dir string, create bool, parts ...string) (string, bool, error) {
 	for _, part := range parts {
 		dir = filepath.Join(dir, part)
