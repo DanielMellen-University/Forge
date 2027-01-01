@@ -129,3 +129,30 @@ func TestStoreRejectsKeyOutsideCache(t *testing.T) {
 		t.Fatalf("invalid key touched the cache: %v", err)
 	}
 }
+
+func TestStoreRepairsDamagedBlob(t *testing.T) {
+	if !entryLocksSupported {
+		t.Skip("cross-process repair lock unavailable")
+	}
+	dir := t.TempDir()
+	const key = "damaged"
+	paths := []string{"out"}
+	write(t, dir, "out", "built first")
+	if stored, err := Store(dir, key, "app", paths); !stored || err != nil {
+		t.Fatalf("initial store: stored %v, err %v", stored, err)
+	}
+	write(t, entryDir(dir, key), "0", "damaged cached bytes")
+	write(t, dir, "out", "rebuilt contents")
+	if stored, err := Store(dir, key, "app", paths); !stored || err != nil {
+		t.Fatalf("repair: stored %v, err %v", stored, err)
+	}
+	if err := os.Remove(filepath.Join(dir, "out")); err != nil {
+		t.Fatal(err)
+	}
+	if restored, err := Restore(dir, key, paths); !restored || err != nil {
+		t.Fatalf("restore after repair: restored %v, err %v", restored, err)
+	}
+	if got := read(t, dir, "out"); got != "rebuilt contents" {
+		t.Fatalf("restored %q, want replacement", got)
+	}
+}
