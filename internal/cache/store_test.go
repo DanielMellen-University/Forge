@@ -259,3 +259,21 @@ func TestStoreDoesNotFollowCacheRootLink(t *testing.T) {
 		t.Fatal("linked destination marker was overwritten")
 	}
 }
+
+func TestRestoreCompatibleVersionOneEntry(t *testing.T) {
+	dir := t.TempDir()
+	const key = "original-v1"
+	entry := entryDir(dir, key)
+	if err := os.MkdirAll(entry, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, entry, "0", "abc")
+	// A pre-existing v1 entry, independent of the new writer.
+	write(t, entry, manifestName, `{"version":1,"task":"app","outputs":[{"path":"out","hash":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","mode":420}]}`)
+	if restored, err := Restore(dir, key, []string{"out"}); !restored || err != nil {
+		t.Fatalf("legacy restore: restored %v, err %v", restored, err)
+	}
+	if read(t, dir, "out") != "abc" {
+		t.Fatal("version 1 contents were not restored")
+	}
+}
