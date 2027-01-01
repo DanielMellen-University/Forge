@@ -64,3 +64,34 @@ func TestFailedRepairPublishLeavesNoRestorableEntry(t *testing.T) {
 		t.Fatalf("repair quarantine not cleaned: %v, err %v", left, err)
 	}
 }
+
+func TestFailedStagingPreservesDamagedEntry(t *testing.T) {
+	dir := t.TempDir()
+	const key = "failed-stage"
+	paths := []string{"out"}
+	write(t, dir, "out", "output")
+	if stored, err := Store(dir, key, "app", paths); !stored || err != nil {
+		t.Fatalf("initial store: stored %v, err %v", stored, err)
+	}
+	entry := entryDir(dir, key)
+	metadata := read(t, entry, manifestName)
+	write(t, entry, "0", "damaged")
+	m, ready, err := outputManifest(dir, "app", paths)
+	if err != nil || !ready {
+		t.Fatalf("manifest: ready %v, err %v", ready, err)
+	}
+	// The source disappears after inspection but before the staging copy.
+	if err := os.Remove(filepath.Join(dir, "out")); err != nil {
+		t.Fatal(err)
+	}
+	if staged, err := stageEntry(dir, Dir(dir), m); staged != "" || !os.IsNotExist(err) {
+		t.Fatalf("failed staging: path %q, err %v", staged, err)
+	}
+	if read(t, entry, manifestName) != metadata || read(t, entry, "0") != "damaged" {
+		t.Fatal("failure during staging mutated the old entry")
+	}
+	left, err := filepath.Glob(filepath.Join(Dir(dir), stagePrefix+"*"))
+	if err != nil || len(left) != 0 {
+		t.Fatalf("failed staging left files: %v, err %v", left, err)
+	}
+}
