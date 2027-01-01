@@ -214,3 +214,25 @@ func TestRestoreChecksEveryBlobBeforeReplacingOutputs(t *testing.T) {
 		t.Fatalf("a cache miss touched the second output: %v", err)
 	}
 }
+
+func TestStatsDoesNotCountActiveRepairWork(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "out", "output")
+	if stored, err := Store(dir, "healthy", "app", []string{"out"}); !stored || err != nil {
+		t.Fatalf("initial store: stored %v, err %v", stored, err)
+	}
+	count, bytes, err := Stats(dir)
+	if err != nil || count != 1 || bytes == 0 {
+		t.Fatalf("initial stats: %d entries, %d bytes, err %v", count, bytes, err)
+	}
+	for _, prefix := range []string{stagePrefix, repairPrefix} {
+		work, err := os.MkdirTemp(Dir(dir), prefix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, work, "temporary", "transient bytes")
+	}
+	if got, size, err := Stats(dir); err != nil || got != count || size != bytes {
+		t.Fatalf("repair work counted: %d entries, %d bytes, err %v", got, size, err)
+	}
+}
