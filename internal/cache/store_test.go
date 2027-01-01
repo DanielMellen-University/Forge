@@ -116,3 +116,16 @@ func TestRestoreRejectsNonRegularManifest(t *testing.T) {
 		t.Fatalf("nonregular manifest: restored %v, err %v", restored, err)
 	}
 }
+
+func TestStoreRejectsKeyOutsideCache(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "out", "contents")
+	for _, key := range []string{"", ".", "..", "../escape", "inner/key", `inner\key`} {
+		if stored, err := Store(dir, key, "app", []string{"out"}); stored || err == nil {
+			t.Fatalf("key %q: stored %v, err %v", key, stored, err)
+		}
+	}
+	if _, err := os.Stat(Dir(dir)); !os.IsNotExist(err) {
+		t.Fatalf("invalid key touched the cache: %v", err)
+	}
+}

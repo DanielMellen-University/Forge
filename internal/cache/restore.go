@@ -14,10 +14,17 @@ import (
 // contents that no longer match their recorded hash. A miss means the
 // caller should run the task instead.
 func Restore(dir, key string, outputs []string) (bool, error) {
-	if len(outputs) == 0 {
+	if len(outputs) == 0 || checkKey(key) != nil {
 		return false, nil
 	}
-	entry := entryDir(dir, key)
+	root, exists, err := cacheRoot(dir, false)
+	if err != nil || !exists {
+		return false, nil
+	}
+	entry := filepath.Join(root, key)
+	if exists, err := directoryPresent(entry); err != nil || !exists {
+		return false, nil
+	}
 	m, valid, err := readEntryManifest(entry)
 	if err != nil || !valid || !m.matchesOutputs(cleaned(outputs)) {
 		return false, nil

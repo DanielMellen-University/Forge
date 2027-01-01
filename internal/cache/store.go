@@ -17,15 +17,32 @@ import (
 
 // Has reports whether an entry exists for key.
 func Has(dir, key string) bool {
-	_, err := os.Stat(filepath.Join(entryDir(dir, key), manifestName))
-	return err == nil
+	if checkKey(key) != nil {
+		return false
+	}
+	root, exists, err := cacheRoot(dir, false)
+	if err != nil || !exists {
+		return false
+	}
+	entry := filepath.Join(root, key)
+	if exists, err := directoryPresent(entry); err != nil || !exists {
+		return false
+	}
+	info, err := os.Lstat(filepath.Join(entry, manifestName))
+	return err == nil && info.Mode().IsRegular()
 }
 
 // Store copies the task's outputs into the cache under key. It reports
 // false, without an error, when there is nothing to store: no outputs,
 // an output the task did not create, or an entry that already exists.
 func Store(dir, key, task string, outputs []string) (bool, error) {
-	if len(outputs) == 0 || Has(dir, key) {
+	if len(outputs) == 0 {
+		return false, nil
+	}
+	if err := checkKey(key); err != nil {
+		return false, err
+	}
+	if Has(dir, key) {
 		return false, nil
 	}
 	paths := cleaned(outputs)
@@ -47,10 +64,14 @@ func Store(dir, key, task string, outputs []string) (bool, error) {
 			Mode: uint32(info.Mode().Perm()),
 		})
 	}
-	if err := os.MkdirAll(Dir(dir), 0o755); err != nil {
+	root, _, err := cacheRoot(dir, true)
+	if err != nil {
 		return false, err
 	}
-	tmp, err := os.MkdirTemp(Dir(dir), "entry-*")
+	if _, err := directoryPresent(filepath.Join(root, key)); err != nil {
+		return false, err
+	}
+	tmp, err := os.MkdirTemp(root, "entry-*")
 	if err != nil {
 		return false, err
 	}
