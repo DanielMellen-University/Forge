@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -14,6 +15,10 @@ import (
 // contents that no longer match their recorded hash. A miss means the
 // caller should run the task instead.
 func Restore(dir, key string, outputs []string) (bool, error) {
+	return restoreWithLock(dir, key, outputs, lockEntry)
+}
+
+func restoreWithLock(dir, key string, outputs []string, acquire func(string, string) (func(), error)) (bool, error) {
 	if len(outputs) == 0 || checkKey(key) != nil {
 		return false, nil
 	}
@@ -26,12 +31,25 @@ func Restore(dir, key string, outputs []string) (bool, error) {
 		return false, nil
 	}
 	// Keep the validated generation stable until all output copies finish.
-	unlock, err := lockEntry(dir, key)
-	if err != nil {
+	unlock, lockErr := acquire(dir, key)
+	var readOnly *lockStorageUnavailable
+	if lockErr == nil {
+		defer unlock()
+	} else if !errors.As(lockErr, &readOnly) {
 		return false, nil
 	}
-	defer unlock()
-	m, status, err := inspectEntry(entry, cleaned(outputs))
+	// Check the current cache location again after a lock wait. This is
+	// a static path check, not protection against external ancestor swaps.
+	root, exists, err = cacheRoot(dir, false)
+	if err != nil || !exists {
+		return false, nil
+	}
+	entry = filepath.Join(root, key)
+	paths := cleaned(outputs)
+	if readOnly != nil {
+		return restoreReadOnly(dir, entry, paths)
+	}
+	m, status, err := inspectEntry(entry, paths)
 	if err != nil || status != entryHealthy {
 		return false, nil
 	}

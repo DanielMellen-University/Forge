@@ -32,11 +32,16 @@ func readEntryManifest(entry string) (manifest, bool, error) {
 	if err != nil {
 		return manifest{}, false, err
 	}
+	m, ok := parseEntryManifest(data)
+	return m, ok, nil
+}
+
+func parseEntryManifest(data []byte) (manifest, bool) {
 	var m manifest
 	if err := json.Unmarshal(data, &m); err != nil || m.Version != manifestVersion {
-		return manifest{}, false, nil
+		return manifest{}, false
 	}
-	return m, true, nil
+	return m, true
 }
 
 // matchesOutputs compares the full path list in its canonical order.
