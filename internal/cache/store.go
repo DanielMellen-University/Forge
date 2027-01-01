@@ -42,13 +42,8 @@ func Store(dir, key, task string, outputs []string) (bool, error) {
 		if info.IsDir() {
 			return false, fmt.Errorf("%s: is a directory", p)
 		}
-		hash, err := state.HashFile(dir, p)
-		if err != nil {
-			return false, err
-		}
 		m.Outputs = append(m.Outputs, storedOutput{
 			Path: p,
-			Hash: hash,
 			Mode: uint32(info.Mode().Perm()),
 		})
 	}
@@ -66,6 +61,16 @@ func Store(dir, key, task string, outputs []string) (bool, error) {
 		if err := copyFile(src, dst, 0o644); err != nil {
 			return false, err
 		}
+		// Hash what will be published, not a separate read of a source
+		// that may have changed while the output was being copied.
+		hash, err := hashPath(dst)
+		if err != nil {
+			return false, err
+		}
+		if hash == state.Missing {
+			return false, fmt.Errorf("%s: staged cache blob is missing", out.Path)
+		}
+		m.Outputs[i].Hash = hash
 	}
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
