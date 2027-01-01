@@ -108,3 +108,29 @@ func TestConcurrentBuildProcessesRepairOneEntry(t *testing.T) {
 		t.Fatal("repaired entry contains the wrong output")
 	}
 }
+
+func TestCacheLockDoesNotSurviveProcessExit(t *testing.T) {
+	if !entryLocksSupported {
+		t.Skip("cross-process repair lock unavailable")
+	}
+	dir := t.TempDir()
+	write(t, dir, repairFixture, repairFixture)
+	write(t, dir, "out", "next process")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out, err := childStore(t, ctx, dir, "lock").CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "CACHE_LOCKED") {
+		t.Fatalf("abandon lock: %v\n%s", err, out)
+	}
+	// The named lock remains on disk, but it cannot prevent publication.
+	locks, err := os.ReadDir(filepath.Join(dir, ".forge", lockDirName))
+	if err != nil || len(locks) != 1 {
+		t.Fatalf("lock file did not remain: %v, err %v", locks, err)
+	}
+	child := childStore(t, ctx, dir, "store")
+	child.Stdin = strings.NewReader("x")
+	out, err = child.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "CACHE_STORED=true") {
+		t.Fatalf("publish after process exit: %v\n%s", err, out)
+	}
+}
