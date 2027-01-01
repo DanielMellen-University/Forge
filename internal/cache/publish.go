@@ -18,9 +18,9 @@ func publishEntry(root, entry, staged string, paths []string, status entryStatus
 		if !entryLocksSupported {
 			return false, errors.New("replacing damaged cache entries is unsupported on this platform")
 		}
-		holding, err := os.MkdirTemp(root, repairPrefix)
-		if err != nil {
-			return false, err
+		holding, holdErr := os.MkdirTemp(root, repairPrefix)
+		if holdErr != nil {
+			return false, fmt.Errorf("prepare damaged cache quarantine: %w", holdErr)
 		}
 		defer func() {
 			if cleanupErr := os.RemoveAll(holding); cleanupErr != nil {
