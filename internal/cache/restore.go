@@ -22,12 +22,8 @@ func Restore(dir, key string, outputs []string) (bool, error) {
 	if err != nil || !valid || !m.matchesOutputs(cleaned(outputs)) {
 		return false, nil
 	}
-	for i, out := range m.Outputs {
-		blob := filepath.Join(entry, strconv.Itoa(i))
-		hash, err := hashPath(blob)
-		if err != nil || hash != out.Hash {
-			return false, nil
-		}
+	if valid, err := m.validBlobs(entry); err != nil || !valid {
+		return false, nil
 	}
 	for i, out := range m.Outputs {
 		blob := filepath.Join(entry, strconv.Itoa(i))

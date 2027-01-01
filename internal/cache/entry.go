@@ -6,6 +6,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
+
+	"github.com/DanielMellen-University/Forge/internal/state"
 )
 
 // readEntryManifest distinguishes a missing or invalid manifest from a
@@ -36,4 +39,30 @@ func (m manifest) matchesOutputs(paths []string) bool {
 		}
 	}
 	return true
+}
+
+// validBlobs checks that every manifest record names a real regular
+// blob with the recorded contents. Missing is not a SHA-256 digest.
+func (m manifest) validBlobs(entry string) (bool, error) {
+	for i, out := range m.Outputs {
+		blob := filepath.Join(entry, strconv.Itoa(i))
+		info, err := os.Lstat(blob)
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if !info.Mode().IsRegular() {
+			return false, nil
+		}
+		hash, err := hashPath(blob)
+		if err != nil {
+			return false, err
+		}
+		if hash == state.Missing || hash != out.Hash {
+			return false, nil
+		}
+	}
+	return true, nil
 }

@@ -90,3 +90,18 @@ func TestStatsAndClear(t *testing.T) {
 		t.Fatalf("second clear: %v", err)
 	}
 }
+
+func TestRestoreRejectsMissingBlobWithMissingHash(t *testing.T) {
+	dir := t.TempDir()
+	entry := entryDir(dir, "missing-blob")
+	if err := os.MkdirAll(entry, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, entry, manifestName, `{"version":1,"outputs":[{"path":"out","hash":"missing","mode":420}]}`)
+	if restored, err := Restore(dir, "missing-blob", []string{"out"}); restored || err != nil {
+		t.Fatalf("missing blob should be a clean miss: restored %v, err %v", restored, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "out")); !os.IsNotExist(err) {
+		t.Fatalf("restore touched the output: %v", err)
+	}
+}
