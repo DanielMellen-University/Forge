@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Stats counts the entries in the cache and their total size in bytes.
@@ -15,6 +16,10 @@ func Stats(dir string) (entries int, bytes int64, err error) {
 			return err
 		}
 		if d.IsDir() {
+			if filepath.Dir(path) == root &&
+				(strings.HasPrefix(d.Name(), stagePrefix) || strings.HasPrefix(d.Name(), repairPrefix)) {
+				return filepath.SkipDir
+			}
 			if path != root {
 				entries++
 			}

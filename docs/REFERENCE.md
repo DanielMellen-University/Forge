@@ -47,4 +47,6 @@ The default file is `forge.build` in the working directory. `-f FILE` selects a 
 | `forge cache` | Report entry count and size. Options: `-f FILE`, `-h`. |
 | `forge cache clear` | Remove the selected project's cached entries across all profiles. It does not remove built outputs or incremental state. Options: `-f FILE`, `-h`. |
 
+Damaged cache entries are misses. A successful rebuild replaces damaged cached contents on Linux, Windows and other platforms with cache locking. A failed cache save is reported separately from the task result; it does not publish partially written output blobs. Healthy entries and existing version 1 entries remain usable.
+
 For build and watch, a jobs value of zero is automatic (one per CPU, up to eight). Watch defaults to polling every 250 ms and a 200 ms quiet period. For build, text reports go to standard error; JSON reports go to standard output, where task output can also appear. Use quiet task programs if the JSON is consumed by another tool.

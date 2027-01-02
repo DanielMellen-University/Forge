@@ -1,9 +1,7 @@
 package cache
 
 import (
-	"encoding/json"
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -17,34 +15,43 @@ import (
 // contents that no longer match their recorded hash. A miss means the
 // caller should run the task instead.
 func Restore(dir, key string, outputs []string) (bool, error) {
-	if len(outputs) == 0 {
+	return restoreWithLock(dir, key, outputs, lockEntry)
+}
+
+func restoreWithLock(dir, key string, outputs []string, acquire func(string, string) (func(), error)) (bool, error) {
+	if len(outputs) == 0 || checkKey(key) != nil {
 		return false, nil
 	}
-	entry := entryDir(dir, key)
-	data, err := os.ReadFile(filepath.Join(entry, manifestName))
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return false, nil
-		}
+	root, exists, err := cacheRoot(dir, false)
+	if err != nil || !exists {
 		return false, nil
 	}
-	var m manifest
-	if err := json.Unmarshal(data, &m); err != nil || m.Version != manifestVersion {
+	entry := filepath.Join(root, key)
+	if exists, err := directoryPresent(entry); err != nil || !exists {
 		return false, nil
 	}
-	want := cleaned(outputs)
-	if len(m.Outputs) != len(want) {
+	// Keep the validated generation stable until all output copies finish.
+	unlock, lockErr := acquire(dir, key)
+	var readOnly *lockStorageUnavailable
+	if lockErr == nil {
+		defer unlock()
+	} else if !errors.As(lockErr, &readOnly) {
 		return false, nil
 	}
-	for i, out := range m.Outputs {
-		if out.Path != want[i] {
-			return false, nil
-		}
-		blob := filepath.Join(entry, strconv.Itoa(i))
-		hash, err := hashPath(blob)
-		if err != nil || hash != out.Hash {
-			return false, nil
-		}
+	// Check the current cache location again after a lock wait. This is
+	// a static path check, not protection against external ancestor swaps.
+	root, exists, err = cacheRoot(dir, false)
+	if err != nil || !exists {
+		return false, nil
+	}
+	entry = filepath.Join(root, key)
+	paths := cleaned(outputs)
+	if readOnly != nil {
+		return restoreReadOnly(dir, entry, paths)
+	}
+	m, status, err := inspectEntry(entry, paths)
+	if err != nil || status != entryHealthy {
+		return false, nil
 	}
 	for i, out := range m.Outputs {
 		blob := filepath.Join(entry, strconv.Itoa(i))

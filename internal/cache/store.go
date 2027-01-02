@@ -17,72 +17,145 @@ import (
 
 // Has reports whether an entry exists for key.
 func Has(dir, key string) bool {
-	_, err := os.Stat(filepath.Join(entryDir(dir, key), manifestName))
-	return err == nil
+	if checkKey(key) != nil {
+		return false
+	}
+	root, exists, err := cacheRoot(dir, false)
+	if err != nil || !exists {
+		return false
+	}
+	entry := filepath.Join(root, key)
+	if exists, err := directoryPresent(entry); err != nil || !exists {
+		return false
+	}
+	info, err := os.Lstat(filepath.Join(entry, manifestName))
+	return err == nil && info.Mode().IsRegular()
 }
 
 // Store copies the task's outputs into the cache under key. It reports
 // false, without an error, when there is nothing to store: no outputs,
-// an output the task did not create, or an entry that already exists.
+// an output the task did not create, or an entry that is already healthy.
 func Store(dir, key, task string, outputs []string) (bool, error) {
-	if len(outputs) == 0 || Has(dir, key) {
+	if len(outputs) == 0 {
 		return false, nil
 	}
+	if err := checkKey(key); err != nil {
+		return false, err
+	}
 	paths := cleaned(outputs)
+	root, observed, err := cacheRoot(dir, false)
+	if err != nil {
+		return false, err
+	}
+	status := entryAbsent
+	if observed {
+		unlock, err := lockEntry(dir, key)
+		if err != nil {
+			return false, err
+		}
+		defer unlock()
+		root, _, err = cacheRoot(dir, true)
+		if err != nil {
+			return false, err
+		}
+		_, status, err = inspectEntry(filepath.Join(root, key), paths)
+		if err != nil || status == entryHealthy {
+			return false, err
+		}
+	}
+	m, ready, err := outputManifest(dir, task, paths)
+	if err != nil || !ready {
+		return false, err
+	}
+	if !observed {
+		unlock, err := lockEntry(dir, key)
+		if err != nil {
+			return false, err
+		}
+		defer unlock()
+		// Confirm the real cache location after waiting on the lock.
+		root, _, err = cacheRoot(dir, true)
+		if err != nil {
+			return false, err
+		}
+		// A competing build may have created this cache since the miss.
+		_, status, err = inspectEntry(filepath.Join(root, key), paths)
+		if err != nil || status == entryHealthy {
+			return false, err
+		}
+	}
+	tmp, err := stageEntry(dir, root, m)
+	if err != nil {
+		return false, err
+	}
+	defer os.RemoveAll(tmp)
+	return publishEntry(root, filepath.Join(root, key), tmp, paths, status, os.Rename)
+}
+
+const stagePrefix = ".stage-"
+
+// outputManifest inspects every declared output before creating cache state.
+func outputManifest(dir, task string, paths []string) (manifest, bool, error) {
 	m := manifest{Version: manifestVersion, Task: task}
 	for _, p := range paths {
 		full := filepath.Join(dir, state.LocalPath(p))
 		info, err := os.Stat(full)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
-				return false, nil
+				return manifest{}, false, nil
 			}
-			return false, err
+			return manifest{}, false, err
 		}
-		if info.IsDir() {
-			return false, fmt.Errorf("%s: is a directory", p)
-		}
-		hash, err := state.HashFile(dir, p)
-		if err != nil {
-			return false, err
+		if !info.Mode().IsRegular() {
+			return manifest{}, false, fmt.Errorf("%s: is not a regular file", p)
 		}
 		m.Outputs = append(m.Outputs, storedOutput{
 			Path: p,
-			Hash: hash,
 			Mode: uint32(info.Mode().Perm()),
 		})
 	}
-	if err := os.MkdirAll(Dir(dir), 0o755); err != nil {
-		return false, err
-	}
-	tmp, err := os.MkdirTemp(Dir(dir), "entry-*")
+	return m, true, nil
+}
+
+// stageEntry assembles a complete manifest and its blobs in a fresh
+// sibling of the destination. The caller owns the returned directory.
+func stageEntry(dir, root string, m manifest) (string, error) {
+	tmp, err := os.MkdirTemp(root, stagePrefix)
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	defer os.RemoveAll(tmp)
+	complete := false
+	defer func() {
+		if !complete {
+			os.RemoveAll(tmp)
+		}
+	}()
 	for i, out := range m.Outputs {
 		src := filepath.Join(dir, state.LocalPath(out.Path))
 		dst := filepath.Join(tmp, strconv.Itoa(i))
 		if err := copyFile(src, dst, 0o644); err != nil {
-			return false, err
+			return "", err
 		}
+		// Hash what will be published, not a separate read of a source
+		// that may have changed while the output was being copied.
+		hash, err := hashPath(dst)
+		if err != nil {
+			return "", err
+		}
+		if hash == state.Missing {
+			return "", fmt.Errorf("%s: staged cache blob is missing", out.Path)
+		}
+		m.Outputs[i].Hash = hash
 	}
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	if err := os.WriteFile(filepath.Join(tmp, manifestName), append(data, '\n'), 0o644); err != nil {
-		return false, err
+		return "", err
 	}
-	// Rename into place so a reader never sees a half written entry.
-	// If another task stored the same key first, keep theirs.
-	if err := os.Rename(tmp, entryDir(dir, key)); err != nil {
-		if Has(dir, key) {
-			return false, nil
-		}
-		return false, err
-	}
-	return true, nil
+	complete = true
+	return tmp, nil
 }
 
 // cleaned returns output paths cleaned and sorted, the order used in
