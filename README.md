@@ -434,11 +434,11 @@ output, even before that file exists.
 ```mermaid
 flowchart TD
     buildfile["forge.build"] --> parser["internal/buildfile<br/>lexer, parser, validation, patterns, profiles"]
-    parser --> graph["internal/graph<br/>dependencies, run order, cycles, drawing"]
+    parser --> depgraph["internal/graph<br/>dependencies, run order, cycles, drawing"]
     cli["cmd/forge and internal/cli<br/>commands and exit codes"] --> parser
-    cli --> graph
+    cli --> depgraph
     cli --> runner["internal/run<br/>parallel task runner"]
-    graph --> runner
+    depgraph --> runner
     runner --> state["internal/state<br/>content hashes, .forge/state.json"]
     runner --> cache["internal/cache<br/>output cache in .forge/cache"]
     cli --> watch["internal/watch<br/>polling rebuild loop"]
